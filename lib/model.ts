@@ -1,4 +1,4 @@
-// Token Radar model, version radar-7.
+// Token Radar model, version radar-10.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -14,7 +14,7 @@
 // Implied value follows only from the snapshot's own figures, in five steps.
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
-// radar-5, radar-6 and radar-7 change only the farm plans and the dashboard, not the scoring.
+// radar-5, radar-6, radar-7, radar-8 and radar-9 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -121,7 +121,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-7';
+export const MODEL_VERSION = 'radar-10';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -393,14 +393,21 @@ function aAn(name: string): string {
   return /^[aeiou]/i.test(name.trim()) ? 'an' : 'a';
 }
 
-/** The first chain a protocol names, or a neutral phrase. */
+/** The first chain a protocol names, or a neutral phrase. A chain literally
+ * named "Stable" is skipped: "farm on Theo Network thBill on Stable" reads
+ * as an adjective, not a chain, so the plan uses the protocol's next chain
+ * instead (Ethereum for thBill) and prices gas for that chain. */
 function chainOf(p: SnapshotProtocol): string {
-  return p.chains.length > 0 ? p.chains[0]! : 'its main chain';
+  const usable = p.chains.filter((c) => c !== 'Stable');
+  return usable.length > 0 ? usable[0]! : (p.chains.length > 0 ? p.chains[0]! : 'its main chain');
 }
 
-/** A second chain when the protocol runs on more than one, else the first. */
+/** A second chain when the protocol runs on more than one, else the first.
+ * "Stable" is skipped here too, so a second position never lands "on Stable". */
 function secondChainOf(p: SnapshotProtocol): string | null {
-  return p.chains.length > 1 ? p.chains[1]! : null;
+  const first = chainOf(p);
+  const rest = p.chains.filter((c) => c !== first && c !== 'Stable');
+  return rest.length > 0 ? rest[0]! : null;
 }
 
 /** How much capital one farm position needs, from the protocol's own TVL. */
@@ -444,6 +451,20 @@ function stakeAsset(chain: string): string {
   if (chain === 'Aptos') return 'APT';
   if (chain === 'Near') return 'NEAR';
   if (chain === 'Cardano') return 'ADA';
+  if (chain === 'TON') return 'TON';
+  if (chain === 'Cronos') return 'CRO';
+  if (chain === 'Tron') return 'TRX';
+  if (chain === 'WEMIX') return 'WEMIX';
+  if (chain === 'Algorand') return 'ALGO';
+  if (chain === 'Starknet') return 'STRK';
+  if (chain === 'Qubic') return 'QUBIC';
+  if (chain === 'Flare') return 'FLR';
+  if (chain === 'Hyperliquid L1') return 'HYPE';
+  if (chain === 'Mixin') return 'XIN';
+  if (chain === 'XDC') return 'XDC';
+  if (chain === 'Bifrost Network') return 'BNC';
+  if (chain === 'Monad') return 'MON';
+  if (chain === 'ZIGChain') return 'ZIG';
   return "the chain's native staking asset";
 }
 
@@ -460,7 +481,7 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Deposit $${capital} of USDC as margin on ${name} and open one small hedged trade worth under $${capital}.`;
   if (c.includes('prediction')) return `Fund $${capital} and place one market position on ${name}, then leave it to settle.`;
   if (c.includes('stable')) return `Mint or deposit $${capital} of the stable asset through ${name} on ${chain} and hold it.`;
-  if (c.includes('rwa')) return `Mint $${capital} of the protocol's yield-bearing asset on ${chain} and hold it for the full term.`;
+  if (c.includes('rwa')) return `Mint $${capital} of ${name}'s yield-bearing asset on ${chain} and hold it for the full term.`;
   if (c.includes('insurance')) return `Buy $${capital} of cover from ${name} on ${chain} and keep the policy active.`;
   if (c.includes('index')) return `Buy $${capital} of the ${name} index on ${chain} and hold the index token.`;
   if (c.includes('governance')) return `Deposit $${capital} of USDC into ${name} on ${chain}, then vote on the active proposal from the same wallet.`;
@@ -516,7 +537,7 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('yield')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
   if (c.includes('bridge') || c.includes('cross chain')) return `Bridge a second $${half} to a different destination chain through ${p.name}, so the wallet shows two routes instead of one doubled transfer.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Open a second, smaller hedged trade worth under $${half} on ${p.name} ${where}, so the wallet shows two trades instead of one doubled position.`;
-  if (c.includes('prediction')) return `Place a second $${half} position on a different market on ${p.name}, so the wallet shows two markets instead of one doubled position.`;
+  if (c.includes('prediction')) return `Place a second $${half} position on a different market on ${p.name} ${where}, so the wallet shows two markets instead of one doubled position.`;
   if (c.includes('staking') || c.includes('restak')) {
     // A second stake stays on the first chain: the receipt token is that
     // chain's asset, and a second chain's asset is not this protocol's stake.
@@ -686,6 +707,16 @@ function exitStepFor(p: SnapshotProtocol): FarmStep {
   return { text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes; never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
 }
 
+/** Whether the protocol's second position stays on the first chain: a second
+ * stake is the same chain's asset (the receipt token is that chain's asset),
+ * so its gas is the first chain's, not the second chain's. Before radar-10
+ * a second stake on Ethereum was charged $4 (the second chain's gas) and
+ * one on Cronos $1 — both wrong. */
+function secondStaysOnFirstChain(p: SnapshotProtocol): boolean {
+  const c = (p.category ?? '').toLowerCase();
+  return c.includes('staking') || c.includes('restak');
+}
+
 /** Whether the week's TVL swing is wild enough that the base cannot be trusted yet: the model's own 30% stability threshold. */
 function isVolatile(p: SnapshotProtocol): boolean {
   return p.change_7d !== null && Math.abs(p.change_7d) > 30;
@@ -725,6 +756,36 @@ function logTailFor(p: SnapshotProtocol): string {
   return 'plan the exit in two tranches so one failed withdrawal does not trap the whole position.';
 }
 
+/** What to watch while the position is held, in the words of the protocol's
+ * own kind: the hold is not idle time, it is when the plan's one number is
+ * watched — the same number the closing log records, named here as the job
+ * for the holding period instead of as a diary entry. */
+function holdTailFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return 'While you hold, watch the curator’s allocation moves each month and note any vault that changes strategy.';
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'While you hold, check the borrow rate and your health factor each month so the position never drifts toward liquidation.';
+  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'While you hold, check the pool’s fee APR each month so a pool that stops paying is left early.';
+  if (c.includes('yield')) return 'While you hold, compare the vault’s APY each month so a vault that halves is left before the yield dries up.';
+  if (c.includes('bridge') || c.includes('cross chain')) return 'While you hold, check the bridge still finalises normally before each transfer.';
+  if (c.includes('staking') || c.includes('restak')) return 'While you hold, note the unbonding wait so the exit can start before the window you need.';
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return 'While you hold, check the funding rate each week so a trade that stops paying is closed before it costs more.';
+  if (c.includes('prediction')) return 'While you hold, note each market’s settlement date so no money goes into a market about to resolve.';
+  if (c.includes('stable')) return 'While you hold, check the peg each month so a slip is caught while the exit is still cheap.';
+  if (c.includes('rwa')) return 'While you hold, note the redemption-window dates so the exit is planned inside a window, not after it closes.';
+  if (c.includes('governance')) return 'While you hold, follow the active proposals so the next vote starts from what the last one decided.';
+  if (c.includes('index')) return 'While you hold, check the index against its benchmark each month so a constituent change is caught.';
+  if (c.includes('insurance')) return 'While you hold, check the claims paid against the cover sold so a pool that pays out too much is left.';
+  if (c.includes('privacy')) return 'While you hold, check that withdrawals from the private pool still clear.';
+  if (c.includes('chain')) return 'While you hold, check the chain’s TVL each month so a chain that empties is left before the apps do.';
+  if (c.includes('farm')) return 'While you hold, compare the farm’s APY each month so a farm that halves is left before the yield dries up.';
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) return 'While you hold, check the asset still tracks BTC 1:1 each month.';
+  if (c.includes('cedefi')) return 'While you hold, check the proof-of-reserves dates so an overdue report is caught before more money goes in.';
+  if (c.includes('payments')) return 'While you hold, check the channel’s balance so a channel that stops routing is closed.';
+  if (c.includes('otc') || c.includes('marketplace')) return 'While you hold, check each trade’s settlement so a counterparty that misses one is not trusted again.';
+  if (c.includes('crypto card')) return 'While you hold, check the card still spends so a declining card is emptied.';
+  return 'While you hold, check the protocol’s TVL each month so a protocol that empties is left early.';
+}
+
 /**
  * A protocol's farm plan: eight steps, each an action with a cost and a time.
  * The plan is derived from the protocol's own record (category, chains, TVL,
@@ -760,7 +821,48 @@ function logTailFor(p: SnapshotProtocol): string {
  * each kind of protocol lives or dies by (funding on a perp, the
  * redemption window on an RWA, the unbonding date on a stake) instead of
  * the same sentence on 38 of 40 sampled rows.
+ * Radar-8 fixes the last template sentence the radar-8 audit found in a
+ * fresh sample (ranks 61-71, 73-83, 85-95, 97-103, never audited before):
+ * the hold step was one plain sentence on 226 of 246 rows ("hold for 30
+ * days so the activity is counted in more than one snapshot"), so it now
+ * carries the same per-kind watch as the closing log — what to check while
+ * the position is held — and the weekly step names the protocol it
+ * belongs to instead of reading as a standing instruction. It also fixes
+ * a cost contradiction on the 7 volatile rows: the weekly step tells the
+ * farmer to skip the week's action while the TVL swings, but its cost
+ * still charged a week's gas; a skipped week now costs no gas.
+ * Radar-9 fixes the last copy-paste the radar-9 audit found in a fresh
+ * sample (ranks 104-143, never audited before): steps 1, 5, 6, 7 and 8
+ * never named the protocol, so two rows of the same kind got byte-identical
+ * risk checks (only 27 distinct wordings across 246 rows), exits (19) and
+ * closing logs (21) — the plan read as its category's template with the
+ * name swapped in steps 2-4 only. Every step now names the protocol it
+ * belongs to (and its chain where the position sits), so no two rows share
+ * a step unless they truly are the same protocol.
+ * Radar-10 fixes what the radar-10 audit found in a fresh sample (ranks
+ * 184-226 excluding the radar-5 every-12th rows, never audited before):
+ * the RWA first action never named its protocol, so two pairs of RWA rows
+ * got byte-identical step 2s, and the volatile wait step never named its
+ * protocol either, so two groups of three volatile rows shared step 3
+ * byte-for-byte — both now name the protocol (and the wait step its
+ * chain). A chain literally named "Stable" made five of Theo Network
+ * thBill's steps read "on Stable", so the plan now uses the protocol's
+ * next chain instead. A second stake stays on the first chain, but its
+ * cost was charged at the second chain's gas (an Ethereum stake cost $4,
+ * a Cronos stake $1) — it now pays the first chain's gas. The staked
+ * asset is now named on fourteen more chains (TON, CRO, TRX, WEMIX,
+ * ALGO, STRK, QUBIC, FLR, HYPE, XIN, XDC, BNC, MON, ZIG), so no staking
+ * row falls back to "the chain's native staking asset". The prediction
+ * second position names the chain it sits on, so its text agrees with
+ * the second chain's gas it is charged.
  */
+/** The first letter lowercased, so a step can be prefixed with its protocol
+ * ("The TAU Labs position on Ethereum: once a month, check …") and still
+ * read as one sentence. */
+function lowerFirst(s: string): string {
+  return s.length === 0 ? s : s[0]!.toLowerCase() + s.slice(1);
+}
+
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
   const second = secondChainOf(p);
@@ -779,35 +881,55 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   // chain's: a second vault on Ethereum costs $12 of gas, one on Ink $4.
   // The volatile wait step names no second chain, so it keeps the first.
   const secondGas = gasForChain(second ?? chain).setup;
+  // A second stake stays on the first chain, so it pays the first chain's
+  // gas; every other second position pays the second chain's gas.
+  const secondCostGas = secondStaysOnFirstChain(p) ? gas.setup : secondGas;
   const secondStep = volatile
-    ? `Wait 7 days and check the TVL has settled within 15% of today's level before opening the second $${Math.round(capital / 2)} position; if it is still swinging more than 30% in a week, wait another 7 days instead of adding.`
+    ? `Wait 7 days and check ${p.name}'s TVL has settled within 15% of today's level before opening the second $${Math.round(capital / 2)} position on ${chain}; if it is still swinging more than 30% in a week, wait another 7 days instead of adding.`
     : secondPositionFor(p, capital, chain, second) + (small ? ` With TVL under $10M, check the position can be unwound in one trade before adding more.` : '');
   const holdStep = old
-    ? `Hold the position for at least ${hold} days, but this protocol has run over 4 years with no token, so treat a launch as low-probability: cap total exposure at $${capital} and do not add beyond this plan.`
+    ? `Hold the ${p.name} position for at least ${hold} days, but this protocol has run over 4 years with no token, so treat a launch as low-probability: cap total exposure at $${capital} and do not add beyond this plan.`
     : unknownAge
-      ? `Hold the position for at least 45 days; the snapshot records no listing date, so do not assume a long history — check the protocol is still active before adding more.`
-      : `Hold the position for at least ${hold} days so the activity is counted in more than one snapshot.`;
+      ? `Hold the ${p.name} position for at least 45 days; the snapshot records no listing date, so do not assume a long history — check the protocol is still active before adding more.`
+      : `Hold the ${p.name} position for at least ${hold} days so the activity is counted in more than one snapshot. ${holdTailFor(p)}`;
   const weeklyStep = volatile
-    ? `Each week, check the TVL first and skip the week's qualifying action, such as ${weekly}, if TVL moved more than 30% in the last 7 days.`
+    ? `Each week, check the TVL first and skip the week's qualifying action on ${p.name}, such as ${weekly}, if TVL moved more than 30% in the last 7 days.`
     : unknownWeek
-      ? `Make one qualifying action each week, such as ${weekly}, and never let two weeks pass with no activity; the snapshot reports no seven-day change for this protocol, so watch its TVL yourself before adding more.`
-      : `Make one qualifying action each week, such as ${weekly}, and never let two weeks pass with no activity.`;
+      ? `Make one qualifying action each week on ${p.name}, such as ${weekly}, and never let two weeks pass with no activity; the snapshot reports no seven-day change for this protocol, so watch its TVL yourself before adding more.`
+      : `Make one qualifying action each week on ${p.name}, such as ${weekly}, and never let two weeks pass with no activity.`;
   // The closing step is the same job on every row — keep the log — but what
   // it records is the row's own risk: the week's TVL on a volatile row, the
   // dates on an old one, the exit slippage on a small one, and otherwise the
   // one number this kind of protocol lives or dies by (funding on a perp,
-  // the redemption window on an RWA, the unbonding date on a stake).
+  // the redemption window on an RWA, the unbonding date on a stake). The log
+  // is kept for this protocol, on this chain, not for a category in general.
   const logTail = logTailFor(p);
   const logStep = volatile
-    ? `Write the wallet, the dates and every transaction hash in a farm log, and log the TVL each week, so the next plan starts from the settled level, not the spike.`
+    ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the TVL each week, so the next plan starts from the settled level, not the spike.`
     : old
-      ? `Write the wallet, the dates and every transaction hash in a farm log, and log the dates, so a launch that never comes does not turn into more exposure.`
+      ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the dates, so a launch that never comes does not turn into more exposure.`
       : small
-        ? `Write the wallet, the dates and every transaction hash in a farm log, and log the slippage on each exit, so the next trade sizes to what the pool can clear.`
-        : `Write the wallet, the dates and every transaction hash in a farm log, and ${logTail}`;
+        ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the slippage on each exit, so the next trade sizes to what the pool can clear.`
+        : `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and ${logTail}`;
+  // The risk check and the exit are the last two steps that never named
+  // their protocol: two rows of one kind got byte-identical instructions.
+  // Each now opens with the position it belongs to — the protocol, its
+  // chain — and then the same per-kind check or exit as before.
+  const risk = riskStepFor(p, gas);
+  const riskStep: FarmStep = {
+    text: `The ${p.name} position on ${chain}: ${lowerFirst(risk.text)}`,
+    cost: risk.cost,
+    time: risk.time,
+  };
+  const exit = exitStepFor(p);
+  const exitStep: FarmStep = {
+    text: `When you exit ${p.name} on ${chain}: ${lowerFirst(exit.text)}`,
+    cost: exit.cost,
+    time: exit.time,
+  };
   return [
     {
-      text: `Use a fresh wallet that holds only the $${capital} you plan to farm on ${chain}, and keep its seed phrase offline on paper.`,
+      text: `Use a fresh wallet that holds only the $${capital} you plan to farm on ${p.name} on ${chain}, and keep its seed phrase offline on paper.`,
       cost: `about $${gas.setup} of gas for the first transaction`,
       time: '5 minutes',
     },
@@ -818,12 +940,15 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
     },
     {
       text: secondStep,
-      cost: `$${Math.round(capital / 2)} of capital and about $${volatile ? gas.setup : secondGas} of gas`,
+      cost: `$${Math.round(capital / 2)} of capital and about $${volatile ? gas.setup : secondCostGas} of gas`,
       time: '10 minutes',
     },
     {
       text: weeklyStep,
-      cost: `about $${gas.weekly} of gas a week`,
+      // A skipped week costs no gas: the volatile step tells the farmer to
+      // check TVL and skip the action, so charging a week's gas for it
+      // contradicted the step's own instruction.
+      cost: volatile ? `no gas in a skipped week, about $${gas.weekly} of gas when you act` : `about $${gas.weekly} of gas a week`,
       time: '10 minutes a week',
     },
     {
@@ -831,8 +956,8 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       cost: `the $${capital} stays in the position`,
       time: unknownAge ? '45 days' : `${hold} days`,
     },
-    riskStepFor(p, gas),
-    exitStepFor(p),
+    riskStep,
+    exitStep,
     {
       text: logStep,
       cost: 'nothing but the log, plus withdrawal gas',
