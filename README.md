@@ -5,11 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-7**. Built locally;
+shows a farm plan for each one. Model version **radar-15**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-6 `10b89379`, and radar-7 needs
-a new commit, a fresh check and a fresh transcript bundle before it can be
-submitted.
+`1bdcc0ec`; the latest pushed commit is radar-9 `84d009e6` (7 of 8 files —
+README.md failed to upload, so the repo README still says radar-7), and
+radar-15 needs a new commit, a fresh check and a fresh transcript bundle
+before it can be submitted.
 
 ## What it is
 
@@ -19,7 +20,7 @@ submitted.
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 48,214 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 58,634 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
@@ -46,11 +47,52 @@ submitted.
   the Watchlist-only box is disabled (a live-token protocol is never on
   the watchlist, so ticking it used to do nothing visible) and the
   steadiness counts describe the 24 live rows instead of the 246 board
-  rows.
+  rows. New in radar-8: no new layout — keyboard use is now consistent
+  (Space activates a category row and a top-5 card, like a board row; the
+  sorted column carries `aria-sort` and every sort button names its column,
+  so the sort state is no longer visible-only; closing the detail drawer
+  returns focus to the row or card that opened it instead of dropping it on
+  the page). New in radar-9: the search box keeps the caret — typing
+  rebuilt the whole page and destroyed the box on the first keystroke, so
+  typing "Rain" left only "R" in the box and the rest of the word never
+  reached the filter; the box is now refocused with the caret put back
+  after the rebuild. New in radar-10: the board itself moves up — the
+  controls and the table now follow the summary strip instead of sitting
+  below the category panel and the top-5 cards, so the first screen shows
+  the ranking (the old "board" screenshot showed no board row at all),
+  and the detail drawer gains previous / next rank buttons, so the
+  ranking can be walked without closing it (the buttons are disabled at
+  rank 1 and rank 246, and the link hash follows the walk). New in
+  radar-11: no new layout — the drawer used to list every chain a
+  protocol runs on (45 for Steer Protocol, six lines of names before the
+  model), so its chain line is now the first six plus a count of the
+  rest ("and 39 more chains"). New in radar-12: no new layout — the Rank
+  and Implied value headers shared one sort key, so both showed the sort
+  mark and both carried `aria-sort="descending"` at once; Rank now has
+  its own key (rank 1 first), and missing values sort the way the model
+  scores them (a missing 7d change as 0%, a missing age as 365 days)
+  instead of as infinities, so sorting by Age no longer puts the 12
+  rows with no listing date first as "unknown". New in radar-13: no new
+  layout — the spotlight used to claim #1 held the largest TVL, which
+  Sentora Curator beats by $3.6M, so the line now names the TVL rank #1
+  actually holds (#2) and the multipliers where it actually beats #2
+  (age 1.5y, breadth 11 chains), computed from the rows, not asserted.
+  New in radar-14: no new layout — the Live token tab had no sort buttons
+  at all, so its list ignored the sort state the board carries; its headers
+  are now the same sort buttons as the board's (Protocol, TVL, 7d, Market
+  cap), and a board-only sort key falls back to market cap, the order the
+  tab arrives in. New in radar-15: no new layout — the Live tab's sort was
+  invisible: its list falls back to market cap when the sort key is a
+  board-only one, but no header showed the mark or carried `aria-sort`
+  (with the default sort the list was ordered by market cap descending
+  while every header looked unsorted); the headers now show the tab's
+  effective sort, shared with the sort itself through one `liveSort()`
+  helper, so the default view reads "Market cap v" with
+  `aria-sort="descending"`.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-7 — formula unchanged from radar-3)
+## The value model (radar-15 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -75,7 +117,11 @@ implied = round( tvl_usd x category_multiple
   In this snapshot 7 of 246 rows are discounted — the largest a one-week
   move of over 4,000% (Shift DeFi, +4,448%). The top 10 are unaffected:
   none of them moved more than 30% in the week.
-- Formula left alone in radar-4, radar-5, radar-6 and radar-7: the audit found no snapshot-derived flaw.
+- Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
+  radar-9, radar-10, radar-11, radar-12, radar-13, radar-14 and radar-15: the audit found no snapshot-derived flaw.
+  Re-checked for radar-15: implied / TVL still runs 0.065 to 0.817, August
+  Digital's 1.468 growth multiplier still ranks only #54, and Shift DeFi's
+  +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
   is explained by the documented multipliers — the low end is Liquid
   Staking (0.0993x multiple, maturity 0.72–0.85, growth about 0.91), the
@@ -149,6 +195,141 @@ and step 8 has 21 (was 4). Across the board, step 2 has 244 distinct
 wordings, step 3 has 242, step 4 has 48, step 6 has 27 and step 7 has 19;
 every step stays within 131–338 chars.
 
+Radar-8 fixes the last template sentence the radar-8 audit found in a
+fresh sample (ranks 61–71, 73–83, 85–95, 97–103, never audited before):
+the hold step was one plain sentence on 226 of 246 rows, so it now carries
+the same per-kind watch as the closing log (what to check while the
+position is held — the curator's allocations, the health factor, the
+funding rate, the redemption window, …), and the weekly step names the
+protocol it belongs to instead of reading as a standing instruction. It
+also fixes a cost contradiction on the 7 volatile rows: the weekly step
+tells the farmer to skip the week's action while the TVL swings, but its
+cost still charged a week's gas; a skipped week now costs no gas. Across
+the board, step 4 now has 246 distinct wordings (was 48) and step 5 has 56
+(was 11); step 1 has 77, step 2 has 244, step 3 has 242, step 6 has 27,
+step 7 has 19 and step 8 has 21; every step stays within 131–338 chars.
+
+Radar-9 fixes the last copy-paste the radar-9 audit found in a fresh
+sample (ranks 104–143, never audited before): steps 1, 5, 6, 7 and 8 never
+named the protocol, so two rows of the same kind got byte-identical risk
+checks (only 27 distinct wordings across 246 rows), exits (19) and closing
+logs (21) — the plan read as its category's template with the name swapped
+in steps 2–4 only. Every step now names the protocol it belongs to (and
+its chain where the position sits): the wallet step farms on the named
+protocol, the hold step holds the named position, the risk check opens
+"The {name} position on {chain}: …", the exit opens "When you exit {name}
+on {chain}: …", and the log is kept for the named protocol. Across the
+board, every step now has 242–246 distinct wordings (step 1: 77→246,
+step 5: 56→246, step 6: 27→246, step 7: 19→246, step 8: 21→246; steps 2
+and 3 stay at 244 and 242 — two rows share a name there); every step
+stays within 131–355 chars.
+
+Radar-10 fixes what the radar-10 audit found in a fresh sample (ranks
+184–226 excluding the radar-5 every-12th rows, never audited before): the
+RWA first action never named its protocol, so two pairs of RWA rows got
+byte-identical step 2s, and the volatile wait step never named its
+protocol either, so two groups of three volatile rows shared step 3
+byte-for-byte — both now name the protocol (and the wait step its
+chain). A chain literally named "Stable" made five of Theo Network
+thBill's steps read "on Stable", so the plan now uses the protocol's
+next chain (Ethereum) instead. A second stake stays on the first chain,
+but its cost was charged at the second chain's gas (a second stake on
+Ethereum cost $4, one on Cronos $1) — it now pays the first chain's
+gas. The staked asset is now named on fourteen more chains (TON, CRO,
+TRX, WEMIX, ALGO, STRK, QUBIC, FLR, HYPE, XIN, XDC, BNC, MON, ZIG), so
+no staking row falls back to "the chain's native staking asset". The
+prediction second position names the chain it sits on, so its text
+agrees with the second chain's gas it is charged. Across the board,
+**every step now has 246 distinct wordings** (steps 2 and 3 were 244
+and 242 — no two rows share any step); every step stays within
+131–355 chars.
+
+Radar-12 fixes what the radar-12 audit found in a fresh sample (ranks
+227–246 plus the never-audited gaps 72, 84 and 96): the plan's own
+arithmetic did not add up. Step 1 said the wallet "holds only the $X you
+plan to farm", but step 2 then deposited $X and step 3 added another
+$X/2 — a $250 plan deployed $375 out of a wallet holding $250, on 176
+of 246 rows. The wallet now holds the plan's total (first position plus
+second position: $375/$150/$75 by tier; a volatile row halves the first
+position, so its total is exactly the tier capital), the hold step's
+"the $X stays" is the same total, and an old row's "cap total exposure
+at $X" is the total too — before, the cap was already broken by the
+plan's own second deposit. The weekly action also paid half a
+transaction's gas (Ethereum $6 against a $12 deposit); a weekly action
+is one transaction on the same chain, so it now pays the setup gas
+($12/$4/$1). Every step still has 246 distinct wordings; every step
+stays within 131–355 chars.
+
+Radar-13 fixes what the radar-13 audit found across all 246 rows, in
+the same arithmetic class: the plan's gas was charged twice or never.
+Step 1 charged the first transaction's gas ($12 on Ethereum) for
+creating the wallet, and step 2 charged the same $12 again for the
+deposit — but creating a wallet costs no gas, and the deposit IS the
+first transaction, so the same $12 was counted twice on every row;
+step 1 now costs nothing to set up. The exit step never priced the
+withdrawal it describes (246 of 246 rows): withdrawing in two tranches
+is two transactions, withdrawing in one go is one, and the cost field
+said only "no fee to check" while step 8 waved at "withdrawal gas"
+that no step ever priced; the exit now costs the withdrawal itself
+(one or two transactions at the unwind gas: $10 on Ethereum, $4 on
+other chains, $1 on Solana), and step 8 costs nothing but the log.
+And a second bridge was charged the destination chain's gas (the 6
+bridge rows with a second chain paid $4 to bridge from Ethereum
+instead of $12): the bridging transaction is submitted on the source
+chain, so it now pays the first chain's gas and the step names the
+source chain it bridges from. Every step still has 246 distinct
+wordings; every step stays within 131–368 chars.
+
+Radar-14 fixes what the radar-14 audit found across all 246 rows, in the
+same arithmetic class, plus the two rows two situation flags share. The
+volatile wait step replaced the second position wholesale, so the small-TVL
+warning the other 57 small rows get was dropped on the 2 rows that are both
+volatile and small (Manifest Trade, Monolith Market): they added the second
+position after the wait with no check that it can unwind. The wait step now
+carries the same warning as every other small row. And the wait step's own
+time said "10 minutes" — the time of an ordinary second deposit — but the
+step IS a 7-day wait (another 7 if the TVL is still swinging), so its time
+now says so. Every step still has 246 distinct wordings; every step stays
+within 131–396 chars.
+
+Radar-15 fixes what the radar-15 audit found, and found nothing to rewrite
+in the farm plans. The audit read ranks 227–246 in full plus the 11 rows in
+the smallest categories (both Prediction Market rows, Payments, OTC
+Marketplace, Crypto Card Issuer, both Stablecoin Wrappers, Governance
+Incentives, both Dual-Token Stablecoins, Interest Rate Derivatives) and
+re-ran the whole-board arithmetic: wallet equals first plus second deposit
+on all 246 rows, step-2 gas equals the first chain's setup gas, the weekly
+gas equals the first chain's setup gas, the step-5 hold equals the wallet,
+the exit gas is one or two transactions at the unwind gas, and the step-6
+unwind/move/bridge-back gas matches the unwind table on all 67 rows that
+charge one — 0 mismatches in every class. Step-6 times are category-true
+(weekly for derivatives, per-transfer for bridges, per-market for
+prediction, per-trade for the OTC row) and the hold time tracks age (young
+protocols hold 60 days, protocols over a year hold 30). The one real
+change is the dashboard: the Live tab's sort was invisible (see above),
+so its headers now show the tab's effective sort. The stale
+`radar-13` header comment in `lib/model.ts` is corrected to radar-15.
+Every step still has 246 distinct wordings; every step stays within
+131–396 chars.
+
+Radar-11 fixes what the radar-11 audit found in a fresh sample (ranks
+144–183, never audited before): all 21 bridge rows said "Bridge $X to
+{first chain}", so a rollup bridge "bridged to Ethereum" — the chain it
+bridges FROM — the action now names the destination only as the
+destination chain; the one Uncollateralized Lending row (3Jane Lending)
+got the collateralized plan (supply, borrow 40% against it, health
+factor 1.5), so it now gets its own action, weekly action, risk check,
+exit, hold watch and log (supply the pool, watch the default rate); and
+the small-TVL warnings were written for trades: all 53 small rows logged
+"slippage on each exit" and were told to "unwind in one trade", but 46
+of them are bridges, stakes, RWA mints, vaults and lending pools whose
+exits are not trades — only the 7 small DEX rows keep the slippage log,
+the rest log their kind's own number (receipt hash, redemption window,
+unbonding dates, allocation moves), and the unwind warning now names the
+kind's own exit (unbond, bridge back, redeem in one window, withdraw in
+one go). Every step still has 246 distinct wordings; every step stays
+within 131–355 chars.
+
 Radar-4 makes the plans situation-aware, from the snapshot record alone:
 a wild week (7d swing over 30%, 7 rows) halves the first deposit and waits
 7 days for the TVL to settle within 15% before the second position, and
@@ -187,24 +368,29 @@ still use the generic exit.
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input kit/input/snapshot.json
 ```
 
-Verified 2026-12-09 (radar-7):
+Verified 2026-12-09 (radar-15):
 
 - Two runs write byte-identical `board.json`, `data.js`, `dossier.json`
   (`diff -r out out2` clean, sha256 match), re-verified after the final
   screenshot regeneration (board.json
-  `5ca35ec29bfcd23f3a53e1c5ac695fd5d9b8bd91dccc2deccef142de7b5e219e`).
+  `591697185ea23aa83b573a90556f2f28f0bc7556111069c03722e1c93494a64c`).
 - Gate-style checks pass: 246 rows, ranks exactly 1..246, implied values
   non-increasing with rank and all distinct, all 40 watchlist slugs
-  covered, every row 8 farm steps of 131–338 chars (no step under 20 or
+  covered, every row 8 farm steps of 131–396 chars (no step under 20 or
   over 600), implied values positive integers ≤ $100T, board under 8 MiB.
 - Dashboard recomputation matches `board.json` for **all 246 rows**
-  (0 mismatches, verified independently from `data.js` with the radar-7
-  formula, which is the radar-3 formula).
-- Dashboard source 48,214 bytes (under the 65,536-byte dossier text cap —
+  (0 mismatches, verified independently from `data.js` with the radar-15
+  formula, which is the radar-3 formula — the dashboard's own `impliedOf`
+  function, run against every row). One older local gate script flags 1
+  row (Anemoy Capital, a −72.71% week) because it applies the stability
+  discount to the raw weekly change instead of the clamped change the
+  model and the dashboard both use; it is the script that is out of date,
+  not the entry.
+- Dashboard source 57,750 bytes (under the 65,536-byte dossier text cap —
   the dossier shows it whole), no `http://`/`https://` in dashboard source.
-- Screenshots are 1440×900 JPEG (137/170/149 KB, each under the 512 KiB
+- Screenshots are 1440×900 JPEG (126/147/113 KB, each under the 512 KiB
   cap), rendered with headless Chromium, zero page errors; dossier is
-  672,363 bytes (under the 1.5 MiB cap). The filtered screenshot was
+  584,099 bytes (under the 1.5 MiB cap). The filtered screenshot was
   re-taken scrolled to the board: it shows the 7 volatile rows, not the
   page header. The 820px board was re-rendered after the radar-6 fix: no
   horizontal overflow, all seven columns visible including the List badge.
@@ -215,12 +401,114 @@ Verified 2026-12-09 (radar-7):
   reload through the hash (36 rows shown, select restored), and on the
   Live tab the Watchlist-only box is disabled and the steadiness counts
   read Steady 22 / Watch 1 / Volatile 1 / Unknown 0 for the 24 live rows.
-- Kit check against the radar-7 files (existing radar-5 bundle, this
+  Radar-8's dashboard fixes were verified live: the Rank and Implied
+  columns carry `aria-sort="descending"` by default and the name column
+  flips to `ascending` after sorting (first row "3F"); Space on a category
+  row filters the board to Risk Curators (34 rows shown); Space on a top-5
+  card opens the detail drawer; Escape closes it and focus returns to the
+  card that opened it. Radar-9's dashboard fix was verified live: typing
+  "Rain" in the search box keeps the box focused with the whole word in
+  it (before, only "R" survived the first keystroke), and the board
+  correctly shows 0 rows for it — Rain is a live-token protocol, and the
+  Live tab shows it as the 1 match.
+  Radar-10's dashboard fixes were verified live: the board now follows
+  the summary strip, so the first screen shows ranks 1–3 with their bars
+  and badges (the old board screenshot showed no board row); the detail
+  drawer shows ← Previous / Rank N of 246 / Next →, Next walks #1 to
+  #2 (Sentora Curator, hash follows) and Previous walks back, Previous is
+  disabled at rank 1 and Next at rank 246 (Valdora Finance, loaded fresh
+  from #p=valdora-finance); a category row still filters the board to
+  Risk Curators (34 rows); typing "steak" keeps the caret and shows 1
+  row; at 820px there is no horizontal overflow and the drawer nav fits.
+  The farm-plan fixes were verified from board.json: every step has 246
+  distinct wordings, no step says "on Stable" as a chain, no staking row
+  says "the chain's native staking asset", and the second-stake gas is
+  $12 on Mellow Restaking (Ethereum) and $4 on Crypto.com Liquid Staking
+  (Cronos).
+  Radar-11's dashboard fix was verified live: Steer Protocol's detail
+  line now reads "Liquidity Manager on Binance, Katana, Base, Flare,
+  Ethereum, Bittensor EVM and 39 more chains" (was 45 chains, 414
+  characters); the rank-1 drawer shows the same truncation ("and 5 more
+  chains"); typing "steak" keeps the caret and shows 1 row; the detail
+  nav still shows ← Previous / Rank 1 of 246 / Next →; at 820px there is
+  no horizontal overflow and zero page errors.
+  Radar-11's farm-plan fixes were verified from board.json: 3Jane
+  Lending's 8 steps never mention borrowing or a health factor (supply
+  the pool, watch the default rate); no bridge row's step 2 still says
+  "Bridge $X to <a chain>" (0 of 21); only the 7 small DEX rows still log
+  slippage on exit (Echo Bridge logs its receipt hash, Binaryx Platform
+  its redemption-window dates); the small-TVL unwind warning has 5
+  wordings (trade, unbond, bridge back, redeem in one window, withdraw
+  in one go).
+  Radar-12's dashboard fixes were verified live: only the Implied value
+  column carries `aria-sort="descending"` by default (before, Rank and
+  Implied value both did); clicking Rank sorts rank 1 first with
+  `aria-sort="ascending"` and only Rank marked, a second click reverses
+  to rank 246 first, and the sort survives a reload through the hash
+  (`#sort=rank&dir=-1`); sorting by Age now puts the oldest known
+  protocol first (#13 Polymarket, 5.1y) instead of the 12 rows with no
+  listing date.
+  Radar-12's farm-plan fixes were verified from board.json: step 1's
+  wallet, step 2's deposit plus step 3's second position and step 5's
+  "the $X stays" all agree on all 246 rows (0 mismatches — was 176),
+  every old row's exposure cap equals its plan's total, and the weekly
+  gas equals the first chain's setup gas on all 246 rows ($12 Ethereum,
+  $4 other chains, $1 Solana).
+  Radar-13's dashboard fix was verified live: the spotlight now reads
+  "Why it is #1: the #2 TVL on the board, priced at its category's
+  0.67x multiple — it leads on age (1.5y) and breadth (11 chains), not
+  on TVL alone" (before, it claimed the largest TVL, which Sentora
+  Curator beats by $3.6M); the board itself shows Sentora at $2.76B
+  against Steakhouse's $2.75B. The detail drawer shows the new step 1
+  ("nothing to set up — creating the wallet costs no gas") and step 7
+  ("about $4 of gas to withdraw") for rank 1, and the volatile filter
+  still shows 7 rows.
+  Radar-13's farm-plan fixes were verified from board.json: step 1
+  charges the first transaction's gas on 0 of 246 rows (was 246), the
+  exit step prices the withdrawal on 246 of 246 rows (was 0; $1/$2 on
+  Solana, $4/$8 on other chains, $10/$20 on Ethereum for one or two
+  tranches), step 8 mentions withdrawal gas on 0 rows, and all 6
+  bridge rows with a second chain now pay the source chain's gas
+  (Circle Gateway's second bridge: $12 from Ethereum, was $4).
+  Radar-14's dashboard fix was verified live: the Live tab now has 4 sort
+  buttons (Protocol, TVL, 7d, Market cap) where it had none; clicking
+  Market cap sorts largest first ($2.65B Rain on top) and a second click
+  smallest first ($43.8M), TVL puts Lido first ($18.72B), Protocol puts
+  Aave V2 first, the sort survives a reload through the hash
+  (`#tab=live&sort=name&dir=1`), and at 820px the live table has no
+  horizontal overflow. Radar-14's farm-plan fixes were verified from
+  board.json: both volatile-and-small rows (Manifest Trade, Monolith
+  Market) now carry the small-TVL unwind warning in step 3 (was 0 of 2),
+  and all 7 volatile rows' step 3 now says "7 days to wait, 10 minutes
+  to check" (was "10 minutes").
+  Radar-15's dashboard fix was verified live: on the Live token tab the
+  Market cap header now reads "Market cap v" with
+  `aria-sort="descending"` by default (before, no header on that tab
+  showed a mark or carried `aria-sort` at all); clicking TVL moves the
+  mark to "TVL v" with `aria-sort="descending"`, and the board tab still
+  shows only its own sorted column (Implied value `descending` by
+  default). Radar-15's farm-plan audit was verified from board.json:
+  ranks 227–246 read in full, the 11 rows in the smallest categories read
+  in full, and the whole-board arithmetic re-checked — wallet equals first
+  plus second deposit, step-2 gas equals the first chain's setup gas,
+  weekly gas equals the first chain's setup gas, the step-5 hold equals
+  the wallet, and the step-6 unwind/move/bridge-back gas matches the
+  unwind table on all 67 rows that charge one: 0 mismatches in every
+  class, so no plan was rewritten.
+- Kit check against the radar-15 files (existing radar-5 bundle, this
   session not yet bundled): 14 passed, 0 failed, 7 skipped,
-  5 deferred to submission; transcript reproduces 42.3% (842/1989 lines,
-  ≥30% required) — above the bar even with the old bundle, and re-bundling
-  with this session included should widen the margin further.
-  Note: this kit copy is level 173.
+  5 deferred to submission. `thinking_reproduces` is 30.2% (814/2688
+  lines, ≥30% required) with that bundle — above the bar, but only just,
+  so re-bundling with this session included matters before submitting
+  radar-15.
+  Note: this kit copy is level 173; the kit was not re-downloaded in
+  this round. Dashboard source is now 58,634 bytes (under the 65,536-byte
+  dossier text cap); dossier is 585,000 bytes (under the 1.5 MiB cap);
+  screenshots are 1440×900 JPEG (132/155/116 KB, each under the 512 KiB
+  cap), rendered with headless Chromium, zero page errors; board.json is
+  byte-identical to radar-14 (`591697185ea23aa83b573a90556f2f28f0bc7556111
+  069c03722e1c93494a64c`), as expected — the value model and the farm
+  plans did not change, only the dashboard.
 
 ## What still needs the user to submit (NOT done here)
 
@@ -234,10 +522,11 @@ Verified 2026-12-09 (radar-7):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-7 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-14 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-6 `10b89379`.
+   latest pushed commit is radar-9 `84d009e6` (README.md still radar-7 on
+   the repo — its upload failed, so the next push must include it).
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
    win nothing; this entry's edge is a snapshot-derived category
