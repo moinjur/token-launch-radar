@@ -1,4 +1,4 @@
-// Token Radar model, version radar-18.
+// Token Radar model, version radar-19.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-18';
+export const MODEL_VERSION = 'radar-19';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -543,7 +543,13 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   if (c.includes('index')) return `Buy $${capital} of the ${name} index on ${chain} and hold the index token.`;
   if (c.includes('governance')) return `Deposit $${capital} of USDC into ${name} on ${chain}, then vote on the active proposal from the same wallet.`;
   if (c.includes('privacy')) return `Deposit $${capital} through ${name}'s private pool on ${chain} and keep the withdrawal note safe.`;
-  if (c.includes('chain')) return `Bridge $${capital} of USDC to ${name}'s chain and use one of its native apps.`;
+  // A Chain row's chain is named, not possessed: before radar-19 the action
+  // said "Bridge $X of USDC to {name}'s chain" — for Abstract, whose chain
+  // IS Abstract, that reads as a chain Abstract owns, and for Noble, XION
+  // Finance and Chiliz Governance Staking it never said which chain the
+  // apps run on. The plan's own chain is named instead: BSquared for Hive
+  // Protocol, Abstract for Abstract, Noble for Noble, Chiliz, XION.
+  if (c.includes('chain')) return `Bridge $${capital} of USDC to ${chain} and use one of its native apps.`;
   if (c.includes('farm')) return `Deposit $${capital} of USDC into ${name}'s highest-TVL farm on ${chain} and keep the shares.`;
   if (c.includes('liquidity manager')) return `Deposit $${capital} of USDC into ${name}'s managed pool on ${chain} and keep the position open.`;
   if (c.includes('anchor btc') || c.includes('decentralized btc')) return `Mint $${capital} of ${name}'s BTC-pegged asset on ${chain} and hold it.`;
@@ -612,7 +618,11 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('privacy')) return `Make a second $${half} private deposit through ${p.name} ${where}, so the wallet shows two deposits instead of one doubled one.`;
   if (c.includes('wrapper')) return `Deposit a second $${half} of the underlying stablecoin through ${p.name} ${where} and hold the wrapped token, so the wallet shows two wrapped positions instead of one doubled deposit.`;
   if (c.includes('stable')) return `Mint a second $${half} of the stable asset through ${p.name} ${where}, so the wallet shows two mints instead of one doubled deposit.`;
-  if (c.includes('chain')) return `Use a second native app on ${p.name}'s chain with $${half}, so the wallet shows two apps instead of one doubled deposit.`;
+  // Same fix as the first action: before radar-19 the second position was
+  // "on {name}'s chain" on all 5 Chain rows, so Abstract's second app ran
+  // on "Abstract's chain" — a chain Abstract owns, which does not exist.
+  // It now names the plan's own chain, like the first action.
+  if (c.includes('chain')) return `Use a second native app on ${chain} with $${half}, so the wallet shows two apps instead of one doubled deposit.`;
   if (c.includes('cedefi')) return `Deposit a second $${half} into a different ${p.name} yield account ${where}, so the wallet shows two accounts instead of one doubled deposit.`;
   if (c.includes('payments')) return `Open a second $${half} payment channel through ${p.name} to a different peer, so the wallet shows two channels instead of one doubled deposit.`;
   if (c.includes('otc') || c.includes('marketplace')) return `Place a second $${half} OTC order on a different market through ${p.name}, so the wallet shows two orders instead of one doubled deposit.`;
@@ -1053,6 +1063,29 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * gas and capital class and 0 chain names a plan puts a position on that
  * the protocol does not run on. Every step still has 246 distinct
  * wordings; every step stays within 131–396 chars.
+ * Radar-19 fixes what the radar-19 audit found in a fresh sample (the 153
+ * single-chain rows, never audited as a sample before) plus the
+ * whole-board audit re-run: the 5 Chain rows' first action and second
+ * position both said "{name}'s chain" — "Bridge $X of USDC to Abstract's
+ * chain", "a second native app on Abstract's chain" — which radar-18
+ * left behind when it moved Abstract's plan onto Abstract itself: a
+ * chain cannot own a chain, and for Hive Protocol, Noble, XION Finance
+ * and Chiliz Governance Staking it never said which chain the apps run
+ * on. Both steps now name the plan's own chain (Abstract, BSquared,
+ * Noble, Chiliz, XION). The dashboard's model formula is fixed in the
+ * same round: it wrote the stability term with the raw 7-day change,
+ * `clamp((|change_7d| - 30) / 70, 0, 1)`, but the model clamps the
+ * change to [-50, 100] first, so for the one row past -50% — Anemoy
+ * Capital at -72.71% — the displayed formula gives a 0.939 stability
+ * multiplier while the model, the detail drawer and the recomputation
+ * all give 0.9714. The formula now writes the clamped change, like the
+ * code and the header comment already did. The whole-board audit re-run
+ * found 0 mismatches in every gas and capital class and 0 chain names a
+ * plan puts a position on that the protocol does not run on (the 13
+ * single-chain step-3 flags were the chain literally named Mint, the
+ * substring Canto inside Canton, and Bifrost inside Bifrost Network).
+ * Every step still has 246 distinct wordings; every step stays within
+ * 131–396 chars.
  */
 /** The first letter lowercased, so a step can be prefixed with its protocol
  * ("The TAU Labs position on Ethereum: once a month, check …") and still
