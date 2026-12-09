@@ -1,4 +1,4 @@
-// Token Radar model, version radar-10.
+// Token Radar model, version radar-15.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -14,7 +14,8 @@
 // Implied value follows only from the snapshot's own figures, in five steps.
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
-// radar-5, radar-6, radar-7, radar-8 and radar-9 change only the farm plans and the dashboard, not the scoring.
+// radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
+// radar-12 and radar-13 and radar-14 and radar-15 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -121,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-10';
+export const MODEL_VERSION = 'radar-15';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -419,11 +420,14 @@ function capitalFor(p: SnapshotProtocol): number {
 
 /** Gas for one transaction on a named chain, in whole dollars: Ethereum
  * mainnet costs an order of magnitude more than a low-fee chain, so the plan's
- * cost figures say which chain they assume instead of one flat number. */
+ * cost figures say which chain they assume instead of one flat number. The
+ * weekly qualifying action is one transaction on the same chain, so it pays
+ * the same gas as the setup transactions: before radar-12 it paid half
+ * (Ethereum $6 against a $12 deposit), the same action at two prices. */
 function gasForChain(chain: string): { setup: number; weekly: number; unwind: number } {
-  if (chain === 'Ethereum') return { setup: 12, weekly: 6, unwind: 10 };
+  if (chain === 'Ethereum') return { setup: 12, weekly: 12, unwind: 10 };
   if (chain === 'Solana') return { setup: 1, weekly: 1, unwind: 1 };
-  return { setup: 4, weekly: 2, unwind: 4 };
+  return { setup: 4, weekly: 4, unwind: 4 };
 }
 
 /** Gas for one transaction on the protocol's first chain. */
@@ -473,10 +477,21 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   const c = (p.category ?? '').toLowerCase();
   const name = p.name;
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return `Deposit $${capital} of USDC into ${aAn(name)} ${name} vault on ${chain} and keep the vault shares.`;
+  // Uncollateralized lending is not collateralized lending: the farmer
+  // supplies the pool that funds loans with no collateral behind them, and
+  // never borrows against a supply or watches a health factor. Before
+  // radar-11 the one uncollateralized row (3Jane Lending) got the
+  // collateralized plan — supply, borrow 40% against it, health factor 1.5.
+  if (c.includes('uncollateralized')) return `Supply $${capital} of USDC to ${name}'s lending pool on ${chain} to fund uncollateralized loans, and keep the position open.`;
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply $${capital} of USDC to ${name} on ${chain}, borrow no more than 40% against it, and keep the position open.`;
   if (c.includes('dex') || c.includes('leveraged farm')) return `Provide $${capital} of liquidity to ${name}'s main pool on ${chain} in a narrow range and keep the position open.`;
   if (c.includes('yield aggregator') || c.includes('yield')) return `Deposit $${capital} of USDC into ${name}'s highest-TVL vault on ${chain} and keep the shares.`;
-  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of USDC to ${chain} through ${name} and use the bridged funds in its app the same day.`;
+  // A bridge's first chain is where it runs, not where it goes: before
+  // radar-11 all 21 bridge rows said "Bridge $X to {first chain}", so a
+  // rollup bridge "bridged to Ethereum" — the chain it bridges FROM. The
+  // destination is named only as the destination chain, never as the
+  // protocol's first chain.
+  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of USDC through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
   if (c.includes('staking') || c.includes('restak') || c.includes('staking pool')) return `Stake $${capital} of ${stakeAsset(chain)} through ${name} on ${chain} and keep the receipt token.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Deposit $${capital} of USDC as margin on ${name} and open one small hedged trade worth under $${capital}.`;
   if (c.includes('prediction')) return `Fund $${capital} and place one market position on ${name}, then leave it to settle.`;
@@ -500,6 +515,7 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
 /** The category's weekly qualifying action. */
 function weeklyActionFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
+  if (c.includes('uncollateralized')) return 'a supply or a default-rate check';
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'a deposit, a borrow or a repayment';
   if (c.includes('dex') || c.includes('leveraged farm')) return 'a swap or a liquidity top-up';
   if (c.includes('bridge') || c.includes('cross chain')) return 'a bridge transfer';
@@ -535,7 +551,7 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply a second asset worth $${half} to ${p.name} ${where}, so the wallet shows two supplied assets instead of one doubled deposit.`;
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return `Deposit $${half} into a second ${p.name} vault ${where} run by a different curator, so the wallet shows two vaults instead of one doubled deposit.`;
   if (c.includes('yield')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
-  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge a second $${half} to a different destination chain through ${p.name}, so the wallet shows two routes instead of one doubled transfer.`;
+  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge a second $${half} from ${chain} to a different destination chain through ${p.name}, so the wallet shows two routes instead of one doubled transfer.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Open a second, smaller hedged trade worth under $${half} on ${p.name} ${where}, so the wallet shows two trades instead of one doubled position.`;
   if (c.includes('prediction')) return `Place a second $${half} position on a different market on ${p.name} ${where}, so the wallet shows two markets instead of one doubled position.`;
   if (c.includes('staking') || c.includes('restak')) {
@@ -567,6 +583,9 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
   const c = (p.category ?? '').toLowerCase();
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) {
     return { text: `Once a month, check the vault's withdrawal queue and whether the curator moved allocations; if the queue is longer than 7 days, do not add more money.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
+  if (c.includes('uncollateralized')) {
+    return { text: `Once a month, check the pool's default rate and whether the underwriting changed; if defaults in the last month exceed 2% of the loans outstanding, do not add more money.`, cost: 'no fee to check', time: '10 minutes a month' };
   }
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) {
     return { text: `Once a month, check the borrow rate and your health factor; if the health factor falls below 1.5, repay part of the borrow or add collateral the same day.`, cost: 'no fee to check', time: '10 minutes a month' };
@@ -638,6 +657,9 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
  * what never to pay for. */
 function exitStepFor(p: SnapshotProtocol): FarmStep {
   const c = (p.category ?? '').toLowerCase();
+  if (c.includes('uncollateralized')) {
+    return { text: `Before you withdraw, check how much of the pool is currently lent out, then withdraw the supply in two tranches; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) {
     return { text: `Before you withdraw, repay any borrow in full, then withdraw the supply in two tranches; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
   }
@@ -707,14 +729,18 @@ function exitStepFor(p: SnapshotProtocol): FarmStep {
   return { text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes; never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
 }
 
-/** Whether the protocol's second position stays on the first chain: a second
+/** Whether the protocol's second position pays the first chain's gas: a second
  * stake is the same chain's asset (the receipt token is that chain's asset),
  * so its gas is the first chain's, not the second chain's. Before radar-10
  * a second stake on Ethereum was charged $4 (the second chain's gas) and
- * one on Cronos $1 — both wrong. */
+ * one on Cronos $1 — both wrong. A second bridge is the same: the bridging
+ * transaction is submitted on the source chain, so its gas is the source
+ * chain's, not the destination's. Before radar-13 a second bridge from
+ * Ethereum to another chain was charged the destination's $4 instead of
+ * Ethereum's $12, on the 6 bridge rows with a second chain. */
 function secondStaysOnFirstChain(p: SnapshotProtocol): boolean {
   const c = (p.category ?? '').toLowerCase();
-  return c.includes('staking') || c.includes('restak');
+  return c.includes('staking') || c.includes('restak') || c.includes('bridge') || c.includes('cross chain');
 }
 
 /** Whether the week's TVL swing is wild enough that the base cannot be trusted yet: the model's own 30% stability threshold. */
@@ -740,6 +766,7 @@ function logTailFor(p: SnapshotProtocol): string {
   if (c.includes('rwa')) return 'log the redemption-window dates, so the exit is planned inside a window, not after it closes.';
   if (c.includes('staking') || c.includes('restak')) return 'log the unbonding dates, so the exit starts before the window you need.';
   if (c.includes('bridge') || c.includes('cross chain')) return 'log the receipt hash of each transfer, so a delayed bridge has its proof ready.';
+  if (c.includes('uncollateralized')) return 'log the default rate each month, so a pool whose borrowers stop repaying is left before the losses grow.';
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'log the health factor each month, so a borrow that drifts is repaid before it liquidates.';
   if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the fee APR each month, so a pool that stops paying is left before the fees dry up.';
   if (c.includes('prediction')) return 'log each market’s settlement date, so no money goes into a market about to resolve.';
@@ -763,6 +790,7 @@ function logTailFor(p: SnapshotProtocol): string {
 function holdTailFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return 'While you hold, watch the curator’s allocation moves each month and note any vault that changes strategy.';
+  if (c.includes('uncollateralized')) return 'While you hold, check the pool’s default rate each month so a pool whose borrowers stop repaying is left early.';
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'While you hold, check the borrow rate and your health factor each month so the position never drifts toward liquidation.';
   if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'While you hold, check the pool’s fee APR each month so a pool that stops paying is left early.';
   if (c.includes('yield')) return 'While you hold, compare the vault’s APY each month so a vault that halves is left before the yield dries up.';
@@ -784,6 +812,34 @@ function holdTailFor(p: SnapshotProtocol): string {
   if (c.includes('otc') || c.includes('marketplace')) return 'While you hold, check each trade’s settlement so a counterparty that misses one is not trusted again.';
   if (c.includes('crypto card')) return 'While you hold, check the card still spends so a declining card is emptied.';
   return 'While you hold, check the protocol’s TVL each month so a protocol that empties is left early.';
+}
+
+/** What "unwind in one trade" means for this kind of protocol, when its TVL
+ * is under $10M: a DEX position unwinds in a trade, a stake by unbonding,
+ * a bridge by bridging back, an RWA by redeeming inside a window, and a
+ * vault or lending position by withdrawing in one go. Before radar-11 the
+ * small-TVL warning said "unwound in one trade" for every kind, including
+ * bridges, stakes and RWA mints, whose exits are not trades. */
+function smallUnwindFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'check the position can be unwound in one trade';
+  if (c.includes('staking') || c.includes('restak')) return 'check the stake can be unbonded and withdrawn';
+  if (c.includes('bridge') || c.includes('cross chain')) return 'check the funds can be bridged back';
+  if (c.includes('rwa')) return 'check the position can be redeemed in one window';
+  return 'check the position can be withdrawn in one go';
+}
+
+/** What a small TVL's closing log records: slippage is the exit risk only
+ * where the exit is a trade — a DEX pool or a managed pool. Before radar-11
+ * all 53 small rows logged slippage, and 46 of them logged the wrong number
+ * for their kind: a bridge's log is its receipt hash, an RWA's its
+ * redemption window, a stake's its unbonding dates, a curator vault's its
+ * allocation moves. Those rows now log their kind's own number, and only
+ * the 7 small DEX rows keep the slippage log. */
+function smallLogTailFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the slippage on each exit, so the next trade sizes to what the pool can clear.';
+  return logTailFor(p);
 }
 
 /**
@@ -855,6 +911,53 @@ function holdTailFor(p: SnapshotProtocol): string {
  * row falls back to "the chain's native staking asset". The prediction
  * second position names the chain it sits on, so its text agrees with
  * the second chain's gas it is charged.
+ * Radar-11 fixes what the radar-11 audit found in a fresh sample (ranks
+ * 144-183, never audited before): all 21 bridge rows said "Bridge $X to
+ * {first chain}", so a rollup bridge "bridged to Ethereum" — the chain it
+ * bridges FROM — the action now names the destination only as the
+ * destination chain; the one Uncollateralized Lending row (3Jane Lending)
+ * got the collateralized plan (supply, borrow 40% against it, health
+ * factor 1.5), so it now gets its own action, weekly action, risk check,
+ * exit, hold watch and log (supply the pool, watch the default rate);
+ * and the small-TVL warnings were written for trades: all 53 small rows
+ * logged "slippage on each exit" and were told to "unwind in one trade",
+ * but 46 of them are bridges, stakes, RWA mints, vaults and lending pools
+ * whose exits are not trades — only the 7 small DEX rows keep the
+ * slippage log, the rest log their kind's own number, and the unwind
+ * warning now names the kind's own exit (unbond, bridge back, redeem in
+ * one window, withdraw in one go).
+ * Radar-12 fixes what the radar-12 audit found in a fresh sample (ranks
+ * 227-246 plus the never-audited gaps 72, 84 and 96): the plan's own
+ * arithmetic did not add up. Step 1 said the wallet "holds only the $X
+ * you plan to farm", but step 2 then deposited $X and step 3 added
+ * another $X/2 — a $250 plan deployed $375 out of a wallet holding $250,
+ * on 176 of 246 rows. The wallet now holds the plan's total (first
+ * position plus second position: $375/$150/$75 by tier; a volatile row
+ * halves the first position, so its total is exactly the tier capital),
+ * the hold step's "the $X stays" is the same total, and an old row's
+ * "cap total exposure at $X" is the total too — before, the cap was
+ * already broken by the plan's own second deposit. The weekly action
+ * also paid half a transaction's gas (Ethereum $6 against a $12
+ * deposit); a weekly action is one transaction on the same chain, so it
+ * now pays the setup gas ($12/$4/$1).
+ * Radar-13 fixes what the radar-13 audit found across all 246 rows, in the
+ * same arithmetic class: the plan's gas was charged twice or never.
+ * Step 1 charged the first transaction's gas ($12 on Ethereum) for
+ * creating the wallet, and step 2 charged the same $12 again for the
+ * deposit — but creating a wallet costs no gas, and the deposit IS the
+ * first transaction, so the same $12 was counted twice on every row.
+ * Step 1 now costs nothing to set up. The exit step never priced the
+ * withdrawal it describes (246 of 246 rows): withdrawing in two tranches
+ * is two transactions, withdrawing in one go is one, and the cost field
+ * said only "no fee to check" while step 8 waved at "withdrawal gas"
+ * that no step ever priced. The exit now costs the withdrawal itself
+ * (one or two transactions at the unwind gas: $10 on Ethereum, $4 on
+ * other chains, $1 on Solana), and step 8 costs nothing but the log.
+ * And a second bridge was charged the destination chain's gas (the 6
+ * bridge rows with a second chain paid $4 to bridge from Ethereum
+ * instead of $12): the bridging transaction is submitted on the source
+ * chain, so it now pays the first chain's gas and the step names the
+ * source chain it bridges from.
  */
 /** The first letter lowercased, so a step can be prefixed with its protocol
  * ("The TAU Labs position on Ethereum: once a month, check …") and still
@@ -875,6 +978,15 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const unknownAge = age === null;
   const unknownWeek = p.change_7d === null;
   const firstCapital = volatile ? Math.round(capital / 2) : capital;
+  // The wallet in step 1 must hold everything the plan deploys: the first
+  // position plus the second position (capital / 2). Before radar-12 step 1
+  // named only the first position's capital, so a $250 plan deployed $375
+  // out of a wallet that "holds only $250" — and the hold step's "the $250
+  // stays" understated the position by the same half, and an old row's
+  // "cap total exposure at $250" was already broken by its own plan. A
+  // volatile row halves the first position, so its total is exactly the
+  // tier capital; every other row's total is 1.5x the tier.
+  const totalCapital = firstCapital + Math.round(capital / 2);
   const action = actionFor(p, firstCapital, chain);
   const weekly = weeklyActionFor(p);
   // The second position's gas is the second chain's gas, not the first
@@ -884,11 +996,16 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   // A second stake stays on the first chain, so it pays the first chain's
   // gas; every other second position pays the second chain's gas.
   const secondCostGas = secondStaysOnFirstChain(p) ? gas.setup : secondGas;
+  // The volatile wait replaces the second position wholesale, so it must
+  // carry the small-TVL warning the ordinary second position carries:
+  // before radar-14 the 2 rows that are both volatile and small (Manifest
+  // Trade, Monolith Market) added the second position after the wait with
+  // no check that it can unwind, while the other 57 small rows got one.
   const secondStep = volatile
-    ? `Wait 7 days and check ${p.name}'s TVL has settled within 15% of today's level before opening the second $${Math.round(capital / 2)} position on ${chain}; if it is still swinging more than 30% in a week, wait another 7 days instead of adding.`
-    : secondPositionFor(p, capital, chain, second) + (small ? ` With TVL under $10M, check the position can be unwound in one trade before adding more.` : '');
+    ? `Wait 7 days and check ${p.name}'s TVL has settled within 15% of today's level before opening the second $${Math.round(capital / 2)} position on ${chain}; if it is still swinging more than 30% in a week, wait another 7 days instead of adding.` + (small ? ` With TVL under $10M, ${smallUnwindFor(p)} before adding more.` : '')
+    : secondPositionFor(p, capital, chain, second) + (small ? ` With TVL under $10M, ${smallUnwindFor(p)} before adding more.` : '');
   const holdStep = old
-    ? `Hold the ${p.name} position for at least ${hold} days, but this protocol has run over 4 years with no token, so treat a launch as low-probability: cap total exposure at $${capital} and do not add beyond this plan.`
+    ? `Hold the ${p.name} position for at least ${hold} days, but this protocol has run over 4 years with no token, so treat a launch as low-probability: cap total exposure at $${totalCapital} and do not add beyond this plan.`
     : unknownAge
       ? `Hold the ${p.name} position for at least 45 days; the snapshot records no listing date, so do not assume a long history — check the protocol is still active before adding more.`
       : `Hold the ${p.name} position for at least ${hold} days so the activity is counted in more than one snapshot. ${holdTailFor(p)}`;
@@ -899,17 +1016,20 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       : `Make one qualifying action each week on ${p.name}, such as ${weekly}, and never let two weeks pass with no activity.`;
   // The closing step is the same job on every row — keep the log — but what
   // it records is the row's own risk: the week's TVL on a volatile row, the
-  // dates on an old one, the exit slippage on a small one, and otherwise the
-  // one number this kind of protocol lives or dies by (funding on a perp,
-  // the redemption window on an RWA, the unbonding date on a stake). The log
-  // is kept for this protocol, on this chain, not for a category in general.
+  // dates on an old one, the exit slippage on a small row whose exit is a
+  // trade (and otherwise the kind's own number — a bridge's receipt hash,
+  // an RWA's redemption window, a stake's unbonding dates), and otherwise
+  // the one number this kind of protocol lives or dies by (funding on a
+  // perp, the redemption window on an RWA, the unbonding date on a stake).
+  // The log is kept for this protocol, on this chain, not for a category
+  // in general.
   const logTail = logTailFor(p);
   const logStep = volatile
     ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the TVL each week, so the next plan starts from the settled level, not the spike.`
     : old
       ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the dates, so a launch that never comes does not turn into more exposure.`
       : small
-        ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the slippage on each exit, so the next trade sizes to what the pool can clear.`
+        ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and ${smallLogTailFor(p)}`
         : `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and ${logTail}`;
   // The risk check and the exit are the last two steps that never named
   // their protocol: two rows of one kind got byte-identical instructions.
@@ -922,15 +1042,24 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
     time: risk.time,
   };
   const exit = exitStepFor(p);
+  // The exit's cost is the withdrawal itself, not the check: withdrawing in
+  // two tranches is two transactions, any other exit is one, each at the
+  // unwind gas. Before radar-13 every exit cost "no fee to check" while
+  // step 8 waved at "withdrawal gas" that no step priced — the withdrawal
+  // was the one transaction in the plan with no price at all.
+  const exitTxs = exit.text.includes('two tranches') ? 2 : 1;
   const exitStep: FarmStep = {
     text: `When you exit ${p.name} on ${chain}: ${lowerFirst(exit.text)}`,
-    cost: exit.cost,
+    cost: `about $${exitTxs * gas.unwind} of gas to withdraw, and never pay to claim`,
     time: exit.time,
   };
   return [
     {
-      text: `Use a fresh wallet that holds only the $${capital} you plan to farm on ${p.name} on ${chain}, and keep its seed phrase offline on paper.`,
-      cost: `about $${gas.setup} of gas for the first transaction`,
+      text: `Use a fresh wallet that holds only the $${totalCapital} you plan to farm on ${p.name} on ${chain}, and keep its seed phrase offline on paper.`,
+      // Creating the wallet costs no gas: the deposit in step 2 IS the first
+      // transaction, and it already pays the setup gas. Before radar-13
+      // this step charged that same gas again, on all 246 rows.
+      cost: 'nothing to set up — creating the wallet costs no gas',
       time: '5 minutes',
     },
     {
@@ -941,7 +1070,11 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
     {
       text: secondStep,
       cost: `$${Math.round(capital / 2)} of capital and about $${volatile ? gas.setup : secondCostGas} of gas`,
-      time: '10 minutes',
+      // The wait step IS a 7-day wait: before radar-14 its time said
+      // "10 minutes", the time of an ordinary second deposit, while the
+      // step itself tells the farmer to wait 7 days (and another 7 if the
+      // TVL is still swinging) before adding.
+      time: volatile ? '7 days to wait, 10 minutes to check' : '10 minutes',
     },
     {
       text: weeklyStep,
@@ -953,14 +1086,16 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
     },
     {
       text: holdStep,
-      cost: `the $${capital} stays in the position`,
+      cost: `the $${totalCapital} stays in the position`,
       time: unknownAge ? '45 days' : `${hold} days`,
     },
     riskStep,
     exitStep,
     {
       text: logStep,
-      cost: 'nothing but the log, plus withdrawal gas',
+      // The withdrawal gas lives in step 7 now, where the withdrawal is;
+      // the log itself costs nothing.
+      cost: 'nothing but the log',
       time: '5 minutes',
     },
   ];
