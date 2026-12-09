@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-21**. Built locally;
+shows a farm plan for each one. Model version **radar-22**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-20
-`788ffe10081fadaa5b32d85ecf8a0431cf1876bb` (all 8 files including
+`1bdcc0ec`; the latest pushed commit is radar-21
+`d84a22c` (all 8 files including
 README.md), and
-radar-21 needs a new commit, a fresh check and a fresh transcript bundle
+radar-22 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -112,7 +112,13 @@ before it can be submitted.
   "Top 10 categories by rows on the board." New in radar-21: the sort
   button in each table header now fills the whole header cell — it used
   to be only as wide as its label (76px inside a 196px Market cap cell),
-  so clicking the rest of the header did nothing.
+  so clicking the rest of the header did nothing. New in radar-22: no
+  new layout — the small-TVL check's default wording contradicted the
+  plan's own exit on 22 rows (a perps trade is closed, a yield vault
+  exits through a queue, a lending position repays first, a BTC-pegged
+  asset is redeemed), so each kind now gets its own check, and the
+  model table's top-10-by-rows now breaks its tie by total implied
+  value, so CDP takes the 10th slot over Yield Aggregator.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
@@ -143,8 +149,9 @@ implied = round( tvl_usd x category_multiple
   none of them moved more than 30% in the week.
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
-  radar-16, radar-17, radar-18, radar-19, radar-20 and radar-21: the audit found no snapshot-derived flaw.
-  Re-checked for radar-21: implied / TVL still runs 0.065 to 0.817, August
+  radar-16, radar-17, radar-18, radar-19, radar-20, radar-21 and
+  radar-22: the audit found no snapshot-derived flaw.
+  Re-checked for radar-22: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -433,6 +440,35 @@ position on that the protocol does not run on. Every step still has
 246 distinct wordings; every step stays within 128–396 chars (the
 128-char floor is the Chain rows' short first action, not a truncated
 step).
+
+Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
+rows with 2 or 3 chains, never audited as a sample before — radar-19
+audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
+chains) plus the whole-board audit re-run: the small-TVL check's default
+wording, "check the position can be withdrawn in one go", contradicted
+the plan's own exit on 22 small rows — the same defect radar-21 fixed
+for the 8 small curator rows, in four more kinds. A perps row's position
+is a hedged trade its exit closes first and then withdraws the margin in
+two tranches, so the check is now "check the hedged trade can be closed"
+(6 rows: 5 Derivatives, 1 Interest Rate Derivatives). A yield vault's
+exit runs through a withdrawal queue, like a curator vault's, so the check
+is now the queue (6 rows: 4 Yield, 2 Yield Aggregator). A lending or CDP
+position repays the borrow in full before the supply is withdrawn in two
+tranches, so the check now names the repayment (8 rows: 4 Lending, 4
+CDP). A BTC-pegged asset is redeemed, not withdrawn (1 row: SUBFROST).
+The one Chain row's exit bridges the funds back, so its check is now
+"check the funds can be bridged back" (Abstract). After this the default
+wording fires on no row of this board. The dashboard's model table broke
+its own tie silently: CDP and Yield Aggregator both hold 9 rows, so one
+of them takes the 10th slot, and the table showed Yield Aggregator
+($73.8M total implied) while leaving out CDP ($201.8M) — the table now
+breaks row-count ties by total implied value, then by name, so the 10th
+slot goes to CDP and RWA ($335.9M) sits above Lending ($107.0M) and
+Derivatives ($235.8M) above Bridge ($77.4M) among the other tied pairs.
+The whole-board audit re-run found 0 mismatches in every gas and capital
+class and 0 chain names a plan puts a position on that the protocol does
+not run on. Every step still has 246 distinct wordings; every step stays
+within 128–396 chars.
 
 Radar-21 fixes what the radar-21 audit found in a fresh sample (the 49
 multi-chain rows with 4 or more chains, never audited as a sample
@@ -809,13 +845,34 @@ Verified 2026-12-09 (radar-16):
   (160/189/143 KB, each under the 512 KiB cap), rendered with headless
   Chromium, zero page errors; board.json
   `185a1950a68e48e3163a08eb6403c3cbf51a6ecdd6795c4f5b82db9b66fecbff`.
-- Kit check against the radar-21 files (existing radar-5 bundle, this
+  Radar-22's fixes were verified live and from board.json: the 22
+  small rows' step-3 check now names their own exit — 6 perps rows
+  "check the hedged trade can be closed", 6 yield rows the withdrawal
+  queue (14 queue checks board-wide with the 8 curator rows), 8
+  lending/CDP rows "check the borrow can be repaid and the supply
+  withdrawn in full", SUBFROST "check the BTC-pegged asset can be
+  redeemed in full", Abstract "check the funds can be bridged back" —
+  and "check the position can be withdrawn in one go" now fires on 0
+  rows. The model table was verified live in the rendered page: RWA
+  (16 rows, $335.9M) sits above Lending (16, $107.0M), Derivatives (13,
+  $235.8M) above Bridge (13, $77.4M), and CDP (9, $201.8M) takes the
+  10th slot over Yield Aggregator (9, $73.8M). The whole-board audit
+  re-run found 0 mismatches in every gas and capital class and 0 chain
+  names a plan puts a position on that the protocol does not run on,
+  and the dashboard's own recomputation matches board.json for all 246
+  rows. Dashboard source is now 65,370 bytes (under the 65,536-byte
+  dossier text cap, 166 bytes of headroom); dossier is 724,898 bytes
+  (under the 1.5 MiB cap); screenshots are 1440×900 JPEG (126/147/125
+  KB, each under the 512 KiB cap), rendered with headless Chromium,
+  zero page errors; board.json
+  `834229bbb6e2ed31995404577ee26dc6739e516a7159d48099e3d329da602930`.
+- Kit check against the radar-22 files (existing radar-5 bundle, this
   session not yet bundled): 13 passed, 1 failed, 7 skipped,
-  5 deferred to submission. `thinking_reproduces` is 24.5% (800/3258
+  5 deferred to submission. `thinking_reproduces` is 23.8% (798/3343
   lines, ≥30% required) with that bundle — under the bar, as expected:
-  the bundle holds no radar-6–radar-21 session, so it cannot reproduce
+  the bundle holds no radar-6–radar-22 session, so it cannot reproduce
   the new lines; re-bundling with this session included is required
-  before submitting radar-21 (the same step took radar-5 from 30.9% to
+  before submitting radar-22 (the same step took radar-5 from 30.9% to
   47.3%).
   Note: this kit copy is level 173 and the site is now at level 174;
   the kit was not re-downloaded in this round, and the final
@@ -831,10 +888,10 @@ Verified 2026-12-09 (radar-16):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-20 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-22 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-19 `34bd9addb58c71220e1705285ac87dd2be7404a1` (all 8 files including
+   latest pushed commit is radar-21 `d84a22c` (all 8 files including
    README.md).
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
