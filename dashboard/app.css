@@ -1,4 +1,4 @@
-/* Token Radar, model radar-20. Warm paper canvas, deep teal accent, amber for the
+/* Token Radar, model radar-21. Warm paper canvas, deep teal accent, amber for the
    watchlist: one palette, two radii, two families, everything else is spacing.
    Radar-5 densifies the tables: rows were ~68px tall, so only five board rows
    showed at 1440x900, and the category panel scrolled inside a page that
@@ -145,7 +145,10 @@ th { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap
 thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .rank-cell.top1 { color: var(--amber); font-weight: 700; }
 .rank-cell.top2, .rank-cell.top3 { color: var(--accent); font-weight: 700; }
-th button { display: inline-flex; align-items: center; gap: var(--s1); border: 0; background: none; padding: 0; color: inherit; font: inherit; }
+th button { display: flex; align-items: center; gap: var(--s1); border: 0; background: none; padding: var(--s2) var(--s3); margin: calc(var(--s2) * -1) calc(var(--s3) * -1); width: calc(100% + var(--s3) * 2); color: inherit; font: inherit; text-align: left; }
+/* Radar-21: the sort button was only as wide as its label (76px in a
+   196px Market cap cell), so most of the header was dead space — it now
+   fills the whole cell, padding included, on both tabs. */
 th button:hover { color: var(--ink); }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--surface-2); }
@@ -216,6 +219,7 @@ tbody tr[data-selected="true"] { background: var(--accent-soft); }
   .cat-panel th:nth-child(7), .cat-panel td:nth-child(7) { display: none; }
   #board-panel .bar { display: none; }
   #board-panel th, #board-panel td { padding: 6px 8px; }
+  th button { margin: -6px -8px; padding: 6px 8px; width: calc(100% + 16px); }
   #board-panel table { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
