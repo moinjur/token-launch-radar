@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-6. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-7. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -90,6 +90,16 @@
     if (params.get('risk')) state.risk = params.get('risk');
     if (params.get('wl') === '1') state.watchOnly = true;
     if (params.get('tab')) state.tab = params.get('tab');
+    // The TVL floor and the sort are part of the view a link should restore:
+    // before radar-7 a shared link silently lost both on reload.
+    if (params.get('tvl')) {
+      var tvl = Number(params.get('tvl'));
+      if ([0, 5e7, 1e8, 5e8, 1e9].indexOf(tvl) >= 0) state.minTvl = tvl;
+    }
+    if (params.get('sort') && ['implied', 'name', 'tvl', 'growth', 'age', 'multiple'].indexOf(params.get('sort')) >= 0) {
+      state.sort = params.get('sort');
+      state.dir = params.get('dir') === '1' ? 1 : -1;
+    }
   }
   function writeHash() {
     var params = new URLSearchParams();
@@ -99,6 +109,8 @@
     if (state.risk !== 'all') params.set('risk', state.risk);
     if (state.watchOnly) params.set('wl', '1');
     if (state.tab !== 'pre-token') params.set('tab', state.tab);
+    if (state.minTvl > 0) params.set('tvl', String(state.minTvl));
+    if (state.sort !== 'implied') { params.set('sort', state.sort); params.set('dir', String(state.dir)); }
     if (state.selected) params.set('p', state.selected);
     var next = params.toString();
     if (next) window.history.replaceState(null, '', '#' + next);
@@ -312,18 +324,24 @@
       })
     );
     tvlSelect.addEventListener('change', function () { state.minTvl = Number(tvlSelect.value); writeHash(); render(); });
-    var wl = el('input', { type: 'checkbox', id: 'wl', checked: state.watchOnly ? 'checked' : null });
+    // Watchlist-only means nothing on the live tab — a live-token protocol
+    // records a token, so none of them is on the watchlist. Before radar-7
+    // the box stayed clickable there and did nothing visible when ticked.
+    var wl = el('input', { type: 'checkbox', id: 'wl', checked: state.watchOnly ? 'checked' : null, disabled: state.tab === 'live' ? 'disabled' : null, title: state.tab === 'live' ? 'Live-token protocols are never on the watchlist' : null });
     wl.addEventListener('change', function () { state.watchOnly = wl.checked; writeHash(); render(); });
+    // The steadiness counts describe the tab in view, not always the board:
+    // on the live tab the old code counted 246 pre-token rows for 24 live ones.
+    var riskSource = state.tab === 'live' ? DATA.live : DATA.rows;
     var riskCounts = { steady: 0, watch: 0, volatile: 0, unknown: 0 };
-    DATA.rows.forEach(function (r) { riskCounts[riskOf(r)]++; });
+    riskSource.forEach(function (r) { riskCounts[riskOf(r)]++; });
     var riskSelect = el('select', { id: 'risk', 'aria-label': 'Filter by 7-day steadiness' },
       [['all', 'Any 7d steadiness'], ['steady', 'Steady (' + riskCounts.steady + ')'], ['watch', 'Watch (' + riskCounts.watch + ')'], ['volatile', 'Volatile (' + riskCounts.volatile + ')'], ['unknown', 'Unknown (' + riskCounts.unknown + ')']].map(function (opt) {
         return el('option', { value: opt[0], text: opt[1], selected: opt[0] === state.risk ? 'selected' : null });
       })
     );
     riskSelect.addEventListener('change', function () { state.risk = riskSelect.value; writeHash(); render(); });
-    var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'pre-token'; render(); } });
-    var live = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; render(); } });
+    var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'pre-token'; writeHash(); render(); } });
+    var live = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; writeHash(); render(); } });
     return el('div', { class: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), catSelect),
@@ -338,7 +356,7 @@
 
   function sortHeader(key, label) {
     return el('th', { scope: 'col' },
-      el('button', { type: 'button', onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = -1; } render(); } },
+      el('button', { type: 'button', onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = key === 'name' ? 1 : -1; } writeHash(); render(); } },
         label,
         state.sort === key ? el('span', { 'aria-hidden': 'true', text: state.dir < 0 ? ' v' : ' ^' }) : null
       )
