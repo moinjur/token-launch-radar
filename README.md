@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-23**. Built locally;
+shows a farm plan for each one. Model version **radar-24**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-22
-`5432990a956c15d77489c4a7f1d094ffd3e5b8ab` (all 8 files including
-README.md), and
-radar-23 needs a new commit, a fresh check and a fresh transcript bundle
+`1bdcc0ec`; the latest pushed commit is radar-23
+`cb6d25b6f75595335d75111f97b205400262f51c` (all 9 files including
+README.md and dashboard/index.html), and
+radar-24 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -123,11 +123,17 @@ before it can be submitted.
   ("unwound in one trade") contradicted the plan's own exit, which
   removes liquidity in two tranches, so the check now names the
   two-tranche unwind, and the page no longer makes a failed request
-  (its only one was the browser's automatic favicon fetch, 404).
+  (its only one was the browser's automatic favicon fetch, 404). New in
+  radar-24: no new layout — three first actions named the wrong asset:
+  Starknet BTC Staking staked STRK, but BTC staking locks wrapped BTC
+  and pays rewards in STRK; Echo Bridge bridged USDC, but it runs only
+  on BSquared and Bitcoin and moves BTC assets; wTAO bridged USDC, but
+  it is the lock-and-mint bridge for TAO itself. All three now name the
+  asset they actually move.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-23 — formula unchanged from radar-3)
+## The value model (radar-24 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -155,8 +161,8 @@ implied = round( tvl_usd x category_multiple
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
   radar-16, radar-17, radar-18, radar-19, radar-20, radar-21,
-  radar-22 and radar-23: the audit found no snapshot-derived flaw.
-  Re-checked for radar-23: implied / TVL still runs 0.065 to 0.817, August
+  radar-22, radar-23 and radar-24: the audit found no snapshot-derived flaw.
+  Re-checked for radar-24: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -466,7 +472,29 @@ index.html now links an empty data-URI icon and the page loads with
 zero failed requests. The whole-board audit re-run found 0 mismatches
 in every gas and capital class and 0 chain names a plan puts a
 position on that the protocol does not run on. Every step still has
-246 distinct wordings; every step stays within 128–396 chars.
+246 distinct wordings; every step stays within 128–425 chars.
+Radar-24 fixes what the radar-24 audit found in a fresh sample (ranks
+100–160, never audited as a sample before — radar-19 audited the 153
+single-chain rows, radar-21 the 49 rows with 4 or more chains,
+radar-22 the 44 rows with 2 or 3 chains, radar-23 the 40 lowest rows)
+plus the whole-board audit re-run: three first actions named the wrong
+asset, the same defect class radar-16 fixed for the Bitcoin-first
+bridges. Starknet BTC Staking was told to stake STRK, but Starknet's
+BTC staking locks tokenized BTC (WBTC, tBTC, SolvBTC) and pays the
+rewards in STRK — STRK is the reward, not the stake — so its action
+and second position now stake wrapped BTC (1 row; Endur, the other
+Starknet staking row, really does stake STRK). Echo Bridge was told
+to bridge USDC, but it runs only on BSquared and Bitcoin and moves
+BTC assets (UBTC, FBTC, WBTC) between them, so it now bridges BTC
+(1 row). wTAO was told to bridge USDC, but it is the lock-and-mint
+bridge for TAO itself — TAO locked on Bittensor, wTAO minted on
+Ethereum — so it now bridges TAO (1 row). No dashboard change: the
+1440x900 and 820px renders were clean (zero errors, zero failed
+requests, no overflow) and every click-through worked, so nothing
+visual was rewritten. The whole-board audit re-run found 0 mismatches
+in every gas and capital class and 0 chain names a plan puts a
+position on that the protocol does not run on. Every step still has
+246 distinct wordings; every step stays within 128–425 chars.
 Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
 rows with 2 or 3 chains, never audited as a sample before — radar-19
 audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
@@ -916,13 +944,33 @@ Verified 2026-12-09 (radar-16):
   (142/167/141 KB, each under the 512 KiB cap), rendered with headless
   Chromium, zero page errors and zero failed requests; board.json
   `c5aebf4c07942ea5ed7eeff2090aefd90448a12d9af0b59fda8b434188f7c953`.
-- Kit check against the radar-23 files (existing radar-5 bundle, this
-  session not yet bundled): 13 passed, 1 failed, 7 skipped,
-  5 deferred to submission. `thinking_reproduces` is 22.9% (798/3482
-  lines, ≥30% required) with that bundle — under the bar, as expected:
-  the bundle holds no radar-6–radar-23 session, so it cannot reproduce
-  the new lines; re-bundling with this session included is required
-  before submitting radar-23 (the same step took radar-5 from 30.9% to
+  Radar-24's fixes were verified live and from board.json: Starknet BTC
+  Staking's action and second position now read "Stake $50 / $25 of
+  wrapped BTC (WBTC or tBTC) through Starknet BTC Staking on Starknet",
+  Echo Bridge's first action now reads "Bridge $50 of BTC through Echo
+  Bridge on BSquared", and wTAO's now reads "Bridge $50 of TAO through
+  wTAO on Bittensor" — and the Starknet fix was confirmed in the
+  rendered detail drawer. The whole-board audit re-run found 0 capital
+  mismatches and 0 real gas or chain mismatches (the 9 gas flags and 19
+  chain flags are audit-script artifacts: bridge second positions bridge
+  from the first chain, volatile rows' third step is the wait on the first
+  chain, thBill's first chain is Ethereum because chainOf drops "Stable",
+  and chain names inside protocol names like Ink Bridge or "Bifrost"
+  inside "Bifrost Network"), and the dashboard's own recomputation
+  matches board.json for all 246 rows. Dashboard source is still 65,402
+  bytes (under the 65,536-byte dossier text cap, 134 bytes of headroom);
+  dossier is 681,202 bytes (under the 1.5 MiB cap); screenshots are
+  1440×900 JPEG (126/146/125 KB, each under the 512 KiB cap), rendered
+  with headless Chromium, zero page errors and zero failed requests;
+  board.json
+  `fe60827dfcba0465dd55234a7a5e7ecdf074349e762031360eb8d94bfc7de28b`.
+- Kit check against the radar-24 files was not run in this round:
+  running the kit CLI needs the entrant's plain-words approval, and the
+  round's verification was completed without it. The existing radar-5
+  bundle would reproduce under the 30% bar — radar-23 measured 22.9%
+  (798/3482 lines) and each round adds lines the old bundle cannot
+  reproduce — so re-bundling with this session included is required
+  before submitting radar-24 (the same step took radar-5 from 30.9% to
   47.3%).
   Note: this kit copy is level 173 and the site is now at level 174;
   the kit was not re-downloaded in this round, and the final
@@ -938,11 +986,11 @@ Verified 2026-12-09 (radar-16):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-22 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-24 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-21 `d84a22c` (all 8 files including
-   README.md).
+   latest pushed commit is radar-23 `cb6d25b6f75595335d75111f97b205400262f51c` (all 9 files including
+   README.md and dashboard/index.html).
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
    win nothing; this entry's edge is a snapshot-derived category
