@@ -1,4 +1,4 @@
-// Token Radar model, version radar-2.
+// Token Radar model, version radar-3.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -11,7 +11,7 @@
 // live-token protocols are kept apart and shown with the market's own values,
 // never mixed into the ranked board.
 //
-// Implied value follows only from the snapshot's own figures, in four steps:
+// Implied value follows only from the snapshot's own figures, in five steps:
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -26,7 +26,13 @@
 //                        (age_days unknown: 365; age is days since first listed,
 //                        the record of how long the protocol has run with no token)
 //   5. breadthMult     = 1 + min(chains - 1, 4) x 0.02
-//   implied            = max(1, round(base x growthMult x maturityMult x breadthMult))
+//   6. stabilityMult   = 1 - 0.10 x clamp((|clamp(change_7d, -50, 100)| - 30) / 70, 0, 1)
+//                        A seven-day move is a single week of data: a protocol
+//                        whose TVL swung more than 30% in that week — up 4,448%
+//                        in one case in this snapshot — has a base the week
+//                        cannot vouch for, so the week's swing discounts the
+//                        value by up to 10%. Small moves are not discounted.
+//   implied            = max(1, round(base x growthMult x maturityMult x breadthMult x stabilityMult))
 //
 // No protocol name is ever special-cased: the same function scores every row.
 // The dashboard recomputes each row with this exact formula and shows every
@@ -69,6 +75,9 @@ export interface ModelConstants {
   multiple_floor: number;
   multiple_cap: number;
   shrink_prior: number;
+  stability_threshold: number;
+  stability_span: number;
+  stability_max: number;
 }
 
 export const MODEL: ModelConstants = {
@@ -84,10 +93,13 @@ export const MODEL: ModelConstants = {
   multiple_floor: 0.08,
   multiple_cap: 0.8,
   shrink_prior: 5,
+  stability_threshold: 30,
+  stability_span: 70,
+  stability_max: 0.1,
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-2';
+export const MODEL_VERSION = 'radar-3';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -121,6 +133,7 @@ export interface BoardRow {
     growth_multiplier: number;
     maturity_multiplier: number;
     breadth_multiplier: number;
+    stability_multiplier: number;
     age_days: number | null;
   };
   farm_steps: string[];
@@ -143,6 +156,7 @@ export interface RadarRow {
   growth_multiplier: number;
   maturity_multiplier: number;
   breadth_multiplier: number;
+  stability_multiplier: number;
   is_watchlist: boolean;
   farm_steps: string[];
 }
@@ -239,7 +253,7 @@ export function impliedValue(
   asOf: string,
   model: ModelConstants,
   multiples: { global: number; byCategory: Record<string, number> },
-): { implied: number; categoryMultiple: number; growthPct: number; growthMult: number; maturityMult: number; breadthMult: number; age: number | null } {
+): { implied: number; categoryMultiple: number; growthPct: number; growthMult: number; maturityMult: number; breadthMult: number; stabilityMult: number; age: number | null } {
   const age = ageDays(asOf, protocol.listed_at);
   const categoryMultiple = protocol.category !== null && multiples.byCategory[protocol.category] !== undefined ? multiples.byCategory[protocol.category]! : multiples.global;
   const rawGrowth = finite(protocol.change_7d, 0);
@@ -248,9 +262,10 @@ export function impliedValue(
   const ageForModel = age ?? model.unknown_age_days;
   const maturityMult = model.maturity_floor + (Math.min(Math.max(ageForModel, 0), model.maturity_days) / model.maturity_days) * model.maturity_range;
   const breadthMult = 1 + Math.min(Math.max(protocol.chains.length - 1, 0), model.breadth_max_chains) * model.breadth_per_chain;
+  const stabilityMult = 1 - model.stability_max * Math.min(Math.max((Math.abs(growthPct) - model.stability_threshold) / model.stability_span, 0), 1);
   const base = protocol.tvl_usd * categoryMultiple;
-  const implied = Math.max(1, Math.round(base * growthMult * maturityMult * breadthMult));
-  return { implied, categoryMultiple, growthPct, growthMult, maturityMult, breadthMult, age };
+  const implied = Math.max(1, Math.round(base * growthMult * maturityMult * breadthMult * stabilityMult));
+  return { implied, categoryMultiple, growthPct, growthMult, maturityMult, breadthMult, stabilityMult, age };
 }
 
 /** DefiLlama's version-marker rule: a name ending in a release is a pool of another protocol. */
@@ -334,6 +349,7 @@ export function buildBoard(snapshot: Snapshot, model: ModelConstants = MODEL): B
       growth_multiplier: round4(s.growthMult),
       maturity_multiplier: round4(s.maturityMult),
       breadth_multiplier: round4(s.breadthMult),
+      stability_multiplier: round4(s.stabilityMult),
       age_days: s.age,
     },
     farm_steps: farmSteps(s.p, s.age).map(stepText),
@@ -365,6 +381,16 @@ function capitalFor(p: SnapshotProtocol): number {
   if (p.tvl_usd >= 1_000_000_000) return 250;
   if (p.tvl_usd >= 100_000_000) return 100;
   return 50;
+}
+
+/** Gas for one transaction on the protocol's first chain, in whole dollars: Ethereum
+ * mainnet costs an order of magnitude more than a low-fee chain, so the plan's
+ * cost figures say which chain they assume instead of one flat number. */
+function gasFor(p: SnapshotProtocol): { setup: number; weekly: number; unwind: number } {
+  const chain = chainOf(p);
+  if (chain === 'Ethereum') return { setup: 12, weekly: 6, unwind: 10 };
+  if (chain === 'Solana') return { setup: 1, weekly: 1, unwind: 1 };
+  return { setup: 4, weekly: 2, unwind: 4 };
 }
 
 /** How long to hold, from the protocol's age: younger protocols get a longer qualifying window. */
@@ -410,6 +436,75 @@ function weeklyActionFor(p: SnapshotProtocol): string {
   return 'a deposit, a swap or a vote';
 }
 
+/** The second position, in the words of the protocol's own kind: a second pool,
+ * a second asset, a second vault — never the same action twice. */
+function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, second: string | null): string {
+  const c = (p.category ?? '').toLowerCase();
+  const half = Math.round(capital / 2);
+  const where = second === null ? `on ${chain}` : `on ${second}`;
+  if (c.includes('dex') || c.includes('leveraged farm')) return `Open a second, smaller $${half} position in a different ${p.name} pool ${where}, so the wallet shows two distinct pools instead of one doubled deposit.`;
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply a second asset worth $${half} to ${p.name} ${where}, so the wallet shows two supplied assets instead of one doubled deposit.`;
+  if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return `Deposit $${half} into a second ${p.name} vault ${where} run by a different curator, so the wallet shows two vaults instead of one doubled deposit.`;
+  if (c.includes('yield')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
+  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge a second $${half} to a different destination chain through ${p.name}, so the wallet shows two routes instead of one doubled transfer.`;
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Open a second, smaller hedged trade worth under $${half} on ${p.name} ${where}, so the wallet shows two trades instead of one doubled position.`;
+  if (second === null) return `Open a second, smaller $${half} position in the same protocol so the wallet shows two distinct actions.`;
+  return `Open a second, smaller $${half} position on ${second} so the wallet shows activity on two chains.`;
+}
+
+/** The risk check, in the words of the protocol's own kind: each kind of
+ * protocol fails in its own way, so each plan watches its own failure. */
+function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) {
+    return { text: `Once a month, check the vault's withdrawal queue and whether the curator moved allocations; if the queue is longer than 7 days, do not add more money.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) {
+    return { text: `Once a month, check the borrow rate and your health factor; if the health factor falls below 1.5, repay part of the borrow or add collateral the same day.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
+  if (c.includes('dex') || c.includes('leveraged farm')) {
+    return { text: `Once a month, check the pool's TVL and fee APR; if TVL has fallen more than 25% in a week, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
+  }
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) {
+    return { text: `Once a week, check the funding rate; if funding stays above 0.05% per 8 hours for a week, close the trade and wait for funding to settle.`, cost: 'no fee to check', time: '5 minutes a week' };
+  }
+  if (c.includes('bridge') || c.includes('cross chain')) {
+    return { text: `Before each transfer, check the bridge's TVL and that the destination chain is finalising normally; never bridge more than you can afford to have delayed 48 hours.`, cost: 'no fee to check', time: '5 minutes a transfer' };
+  }
+  if (c.includes('yield') || c.includes('yield aggregator')) {
+    return { text: `Once a month, compare the vault's APY with a month ago; if the APY has halved, move half the position to the protocol's next-best vault.`, cost: `no fee to check, about $${gas.unwind} of gas to move`, time: '10 minutes a month' };
+  }
+  if (c.includes('stable')) {
+    return { text: `Once a month, check the stable asset's peg and the protocol's latest backing attestation; if the peg slips more than 1% for a day, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
+  }
+  if (c.includes('staking') || c.includes('restak')) {
+    return { text: `Once a month, check the staking yield and the unbonding wait; if the yield falls below the chain's base staking rate, plan the exit before the next window.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
+  return { text: `Once a month, check the protocol's TVL and that withdrawals still work; if TVL has fallen more than 25% in a week, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
+}
+
+/** The exit, in the words of the protocol's own kind: what to close first, and
+ * what never to pay for. */
+function exitStepFor(p: SnapshotProtocol): FarmStep {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) {
+    return { text: `Before you withdraw, repay any borrow in full, then withdraw the supply in two tranches; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('dex') || c.includes('leveraged farm')) {
+    return { text: `Before you withdraw, remove liquidity in two tranches and swap the receipt token back on the same chain to limit slippage; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) {
+    return { text: `Before you withdraw, close the hedged trade first and wait for the position to settle, then withdraw the margin in two tranches; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) {
+    return { text: `Before you withdraw, request the withdrawal through the vault's own queue and expect a delay; never pay a third party to speed it up, and claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
+  }
+  if (c.includes('bridge') || c.includes('cross chain')) {
+    return { text: `Before you bridge back, check the receipt on the destination chain and keep the transaction hash; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
+  }
+  return { text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes; never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
+}
+
 /**
  * A protocol's farm plan: eight steps, each an action with a cost and a time.
  * The plan is derived from the protocol's own record (category, chains, TVL,
@@ -419,10 +514,10 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
   const second = secondChainOf(p);
   const capital = capitalFor(p);
+  const gas = gasFor(p);
   const hold = holdDaysFor(age);
   const action = actionFor(p, capital, chain);
   const weekly = weeklyActionFor(p);
-  const gas = capital >= 250 ? 8 : 4;
   return [
     {
       text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline on paper.`,
@@ -431,19 +526,17 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
     },
     {
       text: action,
-      cost: `$${capital} of capital and about $${gas} of gas`,
+      cost: `$${capital} of capital and about $${gas.setup} of gas`,
       time: '15 minutes to set up',
     },
     {
-      text: second === null
-        ? `Open a second, smaller $${Math.round(capital / 2)} position in the same protocol so the wallet shows two distinct actions.`
-        : `Open a second, smaller $${Math.round(capital / 2)} position on ${second} so the wallet shows activity on two chains.`,
-      cost: `$${Math.round(capital / 2)} of capital and about $${gas} of gas`,
+      text: secondPositionFor(p, capital, chain, second),
+      cost: `$${Math.round(capital / 2)} of capital and about $${gas.setup} of gas`,
       time: '10 minutes',
     },
     {
       text: `Make one qualifying action each week, such as ${weekly}, and never let two weeks pass with no activity.`,
-      cost: 'about $2 of gas a week',
+      cost: `about $${gas.weekly} of gas a week`,
       time: '10 minutes a week',
     },
     {
@@ -451,16 +544,8 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       cost: `the $${capital} stays in the position`,
       time: `${hold} days`,
     },
-    {
-      text: `Once a month, check the protocol's TVL and that withdrawals still work; if TVL has fallen more than 25% in a week, unwind half the position.`,
-      cost: 'no fee to check, about $4 of gas to unwind',
-      time: '10 minutes a month',
-    },
-    {
-      text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes; never pay to claim.`,
-      cost: 'no fee to check, and never pay to claim',
-      time: '10 minutes',
-    },
+    riskStepFor(p, gas),
+    exitStepFor(p),
     {
       text: `Write the wallet, the dates and every transaction hash in a farm log, and plan the exit in two tranches so one failed withdrawal does not trap the whole position.`,
       cost: 'nothing but the log, plus withdrawal gas',
@@ -507,6 +592,7 @@ export function radarRow(row: BoardRow, isWatchlist: boolean, exactMultiple: num
     growth_multiplier: row.model.growth_multiplier,
     maturity_multiplier: row.model.maturity_multiplier,
     breadth_multiplier: row.model.breadth_multiplier,
+    stability_multiplier: row.model.stability_multiplier,
     is_watchlist: isWatchlist,
     farm_steps: row.farm_steps,
   };
