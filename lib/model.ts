@@ -1,4 +1,4 @@
-// Token Radar model, version radar-19.
+// Token Radar model, version radar-20.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-19';
+export const MODEL_VERSION = 'radar-20';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -511,8 +511,26 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   // radar-11 the one uncollateralized row (3Jane Lending) got the
   // collateralized plan — supply, borrow 40% against it, health factor 1.5.
   if (c.includes('uncollateralized')) return `Supply $${capital} of USDC to ${name}'s lending pool on ${chain} to fund uncollateralized loans, and keep the position open.`;
+  // A collateral market is not a lending pool: the farmer deposits
+  // collateral to secure networks and never borrows against it — before
+  // radar-20 the one Collateral Markets row (Symbiotic) got the lending
+  // plan (supply, borrow 40% against it, health factor 1.5), but a
+  // collateral market has no borrow function and no health factor; its
+  // risk is an operator being slashed.
+  if (c.includes('collateral market')) return `Deposit $${capital} of USDC as collateral through ${name} on ${chain} to secure networks, and keep the position open.`;
+  // A CDP manager is a tool, not a pool: it manages CDPs held elsewhere
+  // and takes no deposits — before radar-20 the one CDP Manager row
+  // (Defi Saver Asset Management) was told to "supply USDC to Defi
+  // Saver", a step the plan never takes. The CDP is opened through it.
+  if (c.includes('cdp manager')) return `Open a CDP through ${name} on ${chain}, borrow no more than 40% against the collateral, and keep the position open.`;
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply $${capital} of USDC to ${name} on ${chain}, borrow no more than 40% against it, and keep the position open.`;
-  if (c.includes('dex') || c.includes('leveraged farm')) return `Provide $${capital} of liquidity to ${name}'s main pool on ${chain} in a narrow range and keep the position open.`;
+  // "Dex" must match as a word, not a substring: before radar-20 the one
+  // Indexes row (Set Protocol) hit this branch because "indexes"
+  // contains "dex", so an index protocol was told to provide liquidity
+  // in a narrow range, swap and watch fee APR — the DEX plan, not the
+  // index plan. The same word-boundary test is used in every helper
+  // below, for the same reason.
+  if (/\bdex/.test(c) || c.includes('leveraged farm')) return `Provide $${capital} of liquidity to ${name}'s main pool on ${chain} in a narrow range and keep the position open.`;
   if (c.includes('yield aggregator') || c.includes('yield')) return `Deposit $${capital} of USDC into ${name}'s highest-TVL vault on ${chain} and keep the shares.`;
   // A bridge's first chain is where it runs, not where it goes: before
   // radar-11 all 21 bridge rows said "Bridge $X to {first chain}", so a
@@ -564,8 +582,9 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
 function weeklyActionFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
   if (c.includes('uncollateralized')) return 'a supply or a default-rate check';
+  if (c.includes('collateral market')) return 'a collateral top-up or a slashing check';
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'a deposit, a borrow or a repayment';
-  if (c.includes('dex') || c.includes('leveraged farm')) return 'a swap or a liquidity top-up';
+  if (/\bdex/.test(c) || c.includes('leveraged farm')) return 'a swap or a liquidity top-up';
   if (c.includes('bridge') || c.includes('cross chain')) return 'a bridge transfer';
   if (c.includes('staking') || c.includes('restak')) return 'a stake, a restake or a claim';
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return 'a trade or a funding-fee claim';
@@ -596,7 +615,9 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   const c = (p.category ?? '').toLowerCase();
   const half = Math.round(capital / 2);
   const where = second === null ? `on ${chain}` : `on ${second}`;
-  if (c.includes('dex') || c.includes('leveraged farm')) return `Open a second, smaller $${half} position in a different ${p.name} pool ${where}, so the wallet shows two distinct pools instead of one doubled deposit.`;
+  if (/\bdex/.test(c) || c.includes('leveraged farm')) return `Open a second, smaller $${half} position in a different ${p.name} pool ${where}, so the wallet shows two distinct pools instead of one doubled deposit.`;
+  if (c.includes('collateral market')) return `Deposit a second $${half} of USDC as collateral through ${p.name} ${where} with a different operator, so the wallet shows two collateral deposits instead of one doubled deposit.`;
+  if (c.includes('cdp manager')) return `Supply a second asset worth $${half} as collateral to a second CDP through ${p.name} ${where}, so the wallet shows two CDPs instead of one doubled deposit.`;
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply a second asset worth $${half} to ${p.name} ${where}, so the wallet shows two supplied assets instead of one doubled deposit.`;
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return `Deposit $${half} into a second ${p.name} vault ${where} run by a different curator, so the wallet shows two vaults instead of one doubled deposit.`;
   if (c.includes('yield')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
@@ -641,10 +662,13 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
   if (c.includes('uncollateralized')) {
     return { text: `Once a month, check the pool's default rate and whether the underwriting changed; if defaults in the last month exceed 2% of the loans outstanding, do not add more money.`, cost: 'no fee to check', time: '10 minutes a month' };
   }
+  if (c.includes('collateral market')) {
+    return { text: `Once a month, check the operators securing your collateral and whether any of them was slashed; if one was slashed, do not add more money and plan the exit.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) {
     return { text: `Once a month, check the borrow rate and your health factor; if the health factor falls below 1.5, repay part of the borrow or add collateral the same day.`, cost: 'no fee to check', time: '10 minutes a month' };
   }
-  if (c.includes('dex') || c.includes('leveraged farm')) {
+  if (/\bdex/.test(c) || c.includes('leveraged farm')) {
     return { text: `Once a month, check the pool's TVL and fee APR; if TVL has fallen more than 25% in a week, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
   }
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) {
@@ -714,10 +738,13 @@ function exitStepFor(p: SnapshotProtocol): FarmStep {
   if (c.includes('uncollateralized')) {
     return { text: `Before you withdraw, check how much of the pool is currently lent out, then withdraw the supply in two tranches; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
   }
+  if (c.includes('collateral market')) {
+    return { text: `Before you withdraw, check whether the collateral has an unbonding wait and start it early if it does, then withdraw the collateral in two tranches; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) {
     return { text: `Before you withdraw, repay any borrow in full, then withdraw the supply in two tranches; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
   }
-  if (c.includes('dex') || c.includes('leveraged farm')) {
+  if (/\bdex/.test(c) || c.includes('leveraged farm')) {
     return { text: `Before you withdraw, remove liquidity in two tranches and swap the receipt token back on the same chain to limit slippage; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
   }
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) {
@@ -828,8 +855,10 @@ function logTailFor(p: SnapshotProtocol): string {
   if (c.includes('staking') || c.includes('restak')) return 'log the unbonding dates, so the exit starts before the window you need.';
   if (c.includes('bridge') || c.includes('cross chain')) return 'log the receipt hash of each transfer, so a delayed bridge has its proof ready.';
   if (c.includes('uncollateralized')) return 'log the default rate each month, so a pool whose borrowers stop repaying is left before the losses grow.';
+  if (c.includes('collateral market')) return 'log any slashing events, so collateral backing a slashed operator is left before more is lost.';
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'log the health factor each month, so a borrow that drifts is repaid before it liquidates.';
-  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the fee APR each month, so a pool that stops paying is left before the fees dry up.';
+  if (c.includes('index')) return 'log the index against its benchmark each month, so a constituent change is caught before more money goes in.';
+  if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the fee APR each month, so a pool that stops paying is left before the fees dry up.';
   if (c.includes('prediction')) return 'log each market’s settlement date, so no money goes into a market about to resolve.';
   if (c.includes('governance')) return 'log each vote’s outcome, so the next vote starts from what the last one decided.';
   if (c.includes('yield')) return 'log the APY each month, so a vault that halves is left before the yield dries up.';
@@ -852,8 +881,9 @@ function holdTailFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return 'While you hold, watch the curator’s allocation moves each month and note any vault that changes strategy.';
   if (c.includes('uncollateralized')) return 'While you hold, check the pool’s default rate each month so a pool whose borrowers stop repaying is left early.';
+  if (c.includes('collateral market')) return 'While you hold, check the operators securing your collateral each month so a slashed operator is caught early.';
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'While you hold, check the borrow rate and your health factor each month so the position never drifts toward liquidation.';
-  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'While you hold, check the pool’s fee APR each month so a pool that stops paying is left early.';
+  if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'While you hold, check the pool’s fee APR each month so a pool that stops paying is left early.';
   if (c.includes('yield')) return 'While you hold, compare the vault’s APY each month so a vault that halves is left before the yield dries up.';
   if (c.includes('bridge') || c.includes('cross chain')) return 'While you hold, check the bridge still finalises normally before each transfer.';
   if (c.includes('staking') || c.includes('restak')) return 'While you hold, note the unbonding wait so the exit can start before the window you need.';
@@ -883,7 +913,7 @@ function holdTailFor(p: SnapshotProtocol): string {
  * bridges, stakes and RWA mints, whose exits are not trades. */
 function smallUnwindFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
-  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'check the position can be unwound in one trade';
+  if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'check the position can be unwound in one trade';
   if (c.includes('staking') || c.includes('restak')) return 'check the stake can be unbonded and withdrawn';
   if (c.includes('bridge') || c.includes('cross chain')) return 'check the funds can be bridged back';
   if (c.includes('rwa')) return 'check the position can be redeemed in one window';
@@ -899,7 +929,7 @@ function smallUnwindFor(p: SnapshotProtocol): string {
  * the 7 small DEX rows keep the slippage log. */
 function smallLogTailFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
-  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the slippage on each exit, so the next trade sizes to what the pool can clear.';
+  if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the slippage on each exit, so the next trade sizes to what the pool can clear.';
   return logTailFor(p);
 }
 
@@ -1085,7 +1115,32 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * single-chain step-3 flags were the chain literally named Mint, the
  * substring Canto inside Canton, and Bifrost inside Bifrost Network).
  * Every step still has 246 distinct wordings; every step stays within
- * 131–396 chars.
+ * 128–396 chars: the 128-char floor is the Chain rows' short first action
+ * ("Bridge $50 of USDC to XION and use one of its native apps"), not a
+ * truncated step.
+ * Radar-20 fixes what the radar-20 audit found in a fresh sample (the
+ * singleton categories, never audited as a sample before) plus the
+ * whole-board audit re-run: "dex" was matched as a substring, so the one
+ * Indexes row (Set Protocol) got the DEX plan in every helper — provide
+ * liquidity in a narrow range, swap, fee APR, remove liquidity — instead
+ * of the index plan that already existed further down each helper ("Buy
+ * $50 of the index and hold the index token"). Every `includes('dex')`
+ * is now the word-boundary test `/\bdex/`, which matches "Dexs" and
+ * "Leveraged Farming" but not "Indexes", and the log helper gains the
+ * index branch it never had (an index row logged fee APR). The same
+ * sample found two more category-level mismatches: the one Collateral
+ * Markets row (Symbiotic) got the lending plan (supply, borrow 40%
+ * against it, health factor), but a collateral market has no borrow
+ * function — it deposits collateral to secure networks, and its risk is
+ * an operator being slashed — so it now gets its own action, weekly
+ * action, second position, risk check, exit, hold watch and log; and
+ * the one CDP Manager row (Defi Saver Asset Management) was told to
+ * "supply USDC to Defi Saver", but a CDP manager is a tool that takes
+ * no deposits — its action and second position now open the CDP through
+ * it. The whole-board audit re-run found 0 mismatches in every gas and
+ * capital class and 0 chain names a plan puts a position on that the
+ * protocol does not run on. Every step still has 246 distinct wordings;
+ * every step stays within 128–396 chars.
  */
 /** The first letter lowercased, so a step can be prefixed with its protocol
  * ("The TAU Labs position on Ethereum: once a month, check …") and still
