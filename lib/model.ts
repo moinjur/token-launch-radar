@@ -1,4 +1,4 @@
-// Token Radar model, version radar-23.
+// Token Radar model, version radar-24.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 and radar-22 and radar-23 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 and radar-22 and radar-23 and radar-24 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-23';
+export const MODEL_VERSION = 'radar-24';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -500,6 +500,32 @@ function stakeAsset(chain: string): string {
   return "the chain's native staking asset";
 }
 
+/** The asset a staking row stakes: the chain's native asset, except a BTC
+ * staking row stakes tokenized BTC, not the chain's token. Starknet's BTC
+ * staking locks wrapped BTC (WBTC, tBTC, SolvBTC) and pays the rewards in
+ * STRK — the STRK the chain-native rule would pick is the reward, not
+ * the stake. Endur, the other Starknet staking row, really does stake
+ * STRK, so the override keys on the name, and it catches exactly one
+ * row on this board. */
+function stakeAssetFor(p: SnapshotProtocol, chain: string): string {
+  if (p.name.toLowerCase().includes('btc staking')) return 'wrapped BTC (WBTC or tBTC)';
+  return stakeAsset(chain);
+}
+
+/** The asset a bridge moves: the asset that lives on its source chain.
+ * USDC does not live on Bitcoin (radar-16), and it does not live on a
+ * bridge that runs only on Bitcoin and its L2s either: Echo Bridge runs
+ * on BSquared and Bitcoin and moves BTC assets (UBTC, FBTC, WBTC)
+ * between them. wTAO is the lock-and-mint bridge for TAO itself — TAO
+ * locked on Bittensor, wTAO minted on Ethereum — so it moves TAO, not
+ * USDC. Every other bridge on this board moves USDC. */
+function bridgeAsset(p: SnapshotProtocol, chain: string): string {
+  if (chain === 'Bitcoin') return 'BTC';
+  if ((p.chains ?? []).length > 0 && (p.chains ?? []).every((c) => c === 'Bitcoin' || c === 'BSquared')) return 'BTC';
+  if (p.name.toLowerCase() === 'wtao') return 'TAO';
+  return 'USDC';
+}
+
 /** The category's one action, in the words a farmer can follow. */
 function actionFor(p: SnapshotProtocol, capital: number, chain: string): string {
   const c = (p.category ?? '').toLowerCase();
@@ -541,9 +567,11 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   // live on Bitcoin, so a bridge whose first chain is Bitcoin bridges BTC,
   // not USDC. Before radar-16 every bridge row bridged USDC, including the
   // four Bitcoin-first bridges (ObeliskBTC, Circle Bitcoin, tzBTC, Citrea
-  // Bridge), where there is no USDC to bridge.
-  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of ${chain === 'Bitcoin' ? 'BTC' : 'USDC'} through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
-  if (c.includes('staking') || c.includes('restak') || c.includes('staking pool')) return `Stake $${capital} of ${stakeAsset(chain)} through ${name} on ${chain} and keep the receipt token.`;
+  // Bridge), where there is no USDC to bridge. Radar-24 extends the same
+  // rule: Echo Bridge runs only on Bitcoin and BSquared and moves BTC
+  // assets, and wTAO moves TAO itself — see bridgeAsset.
+  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of ${bridgeAsset(p, chain)} through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
+  if (c.includes('staking') || c.includes('restak') || c.includes('staking pool')) return `Stake $${capital} of ${stakeAssetFor(p, chain)} through ${name} on ${chain} and keep the receipt token.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Deposit $${capital} of USDC as margin on ${name} on ${chain} and open one small hedged trade worth under $${capital}.`;
   if (c.includes('prediction')) return `Fund $${capital} of USDC and place one market position on ${name} on ${chain}, then leave it to settle.`;
   // A stablecoin wrapper wraps an existing stablecoin: it does not mint one
@@ -627,7 +655,7 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('staking') || c.includes('restak')) {
     // A second stake stays on the first chain: the receipt token is that
     // chain's asset, and a second chain's asset is not this protocol's stake.
-    return `Stake a second $${half} of ${stakeAsset(chain)} through ${p.name} on ${chain} as a separate stake, so the wallet shows two stakes instead of one doubled deposit.`;
+    return `Stake a second $${half} of ${stakeAssetFor(p, chain)} through ${p.name} on ${chain} as a separate stake, so the wallet shows two stakes instead of one doubled deposit.`;
   }
   if (c.includes('liquidity manager')) return `Open a second, smaller $${half} position in a different ${p.name} pool ${where}, so the wallet shows two distinct pools instead of one doubled deposit.`;
   if (c.includes('farm')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
@@ -1197,6 +1225,28 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * in every gas and capital class and 0 chain names a plan puts a
  * position on that the protocol does not run on. Every step still has
  * 246 distinct wordings; every step stays within 128–396 chars.
+ * Radar-24 fixes what the radar-24 audit found in a fresh sample (ranks
+ * 100–160, never audited as a sample before — radar-19 audited the 153
+ * single-chain rows, radar-21 the 49 rows with 4 or more chains,
+ * radar-22 the 44 rows with 2 or 3 chains, radar-23 the 40 lowest rows)
+ * plus the whole-board audit re-run: three first actions named the wrong
+ * asset, the same defect class radar-16 fixed for the Bitcoin-first
+ * bridges. Starknet BTC Staking was told to stake STRK, but Starknet's
+ * BTC staking locks tokenized BTC (WBTC, tBTC, SolvBTC) and pays the
+ * rewards in STRK — STRK is the reward, not the stake — so its action
+ * and second position now stake wrapped BTC (1 row; Endur, the other
+ * Starknet staking row, really does stake STRK). Echo Bridge was told
+ * to bridge USDC, but it runs only on BSquared and Bitcoin and moves
+ * BTC assets (UBTC, FBTC, WBTC) between them, so it now bridges BTC
+ * (1 row). wTAO was told to bridge USDC, but it is the lock-and-mint
+ * bridge for TAO itself — TAO locked on Bittensor, wTAO minted on
+ * Ethereum — so it now bridges TAO (1 row). No dashboard change: the
+ * 1440x900 and 820px renders were clean (zero errors, zero failed
+ * requests, no overflow) and every click-through worked, so nothing
+ * visual was rewritten. The whole-board audit re-run found 0 mismatches
+ * in every gas and capital class and 0 chain names a plan puts a
+ * position on that the protocol does not run on. Every step still has
+ * 246 distinct wordings; every step stays within 128–425 chars.
  * Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
  * rows with 2 or 3 chains, never audited as a sample before — radar-19
  * audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
