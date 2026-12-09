@@ -1,4 +1,4 @@
-// Token Radar model, version radar-20.
+// Token Radar model, version radar-21.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-20';
+export const MODEL_VERSION = 'radar-21';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -522,7 +522,7 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   // and takes no deposits — before radar-20 the one CDP Manager row
   // (Defi Saver Asset Management) was told to "supply USDC to Defi
   // Saver", a step the plan never takes. The CDP is opened through it.
-  if (c.includes('cdp manager')) return `Open a CDP through ${name} on ${chain}, borrow no more than 40% against the collateral, and keep the position open.`;
+  if (c.includes('cdp manager')) return `Supply $${capital} of USDC as collateral and open a CDP through ${name} on ${chain}, borrowing no more than 40% against it, and keep the position open.`;
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply $${capital} of USDC to ${name} on ${chain}, borrow no more than 40% against it, and keep the position open.`;
   // "Dex" must match as a word, not a substring: before radar-20 the one
   // Indexes row (Set Protocol) hit this branch because "indexes"
@@ -544,8 +544,8 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   // Bridge), where there is no USDC to bridge.
   if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of ${chain === 'Bitcoin' ? 'BTC' : 'USDC'} through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
   if (c.includes('staking') || c.includes('restak') || c.includes('staking pool')) return `Stake $${capital} of ${stakeAsset(chain)} through ${name} on ${chain} and keep the receipt token.`;
-  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Deposit $${capital} of USDC as margin on ${name} and open one small hedged trade worth under $${capital}.`;
-  if (c.includes('prediction')) return `Fund $${capital} and place one market position on ${name}, then leave it to settle.`;
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Deposit $${capital} of USDC as margin on ${name} on ${chain} and open one small hedged trade worth under $${capital}.`;
+  if (c.includes('prediction')) return `Fund $${capital} of USDC and place one market position on ${name} on ${chain}, then leave it to settle.`;
   // A stablecoin wrapper wraps an existing stablecoin: it does not mint one
   // and nothing is borrowed against it, so the plan deposits the underlying
   // stablecoin and holds the wrapped token. Before radar-17 the two wrapper
@@ -914,6 +914,11 @@ function holdTailFor(p: SnapshotProtocol): string {
 function smallUnwindFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
   if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'check the position can be unwound in one trade';
+  // A curator vault exits through a withdrawal queue with an expected
+  // delay, so "withdrawn in one go" contradicts the plan's own exit: the
+  // small-TVL check for the 8 small curator rows is the queue, not one
+  // transaction. Before radar-21 they got the default wording.
+  if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return 'check the vault withdrawal queue is short enough to exit';
   if (c.includes('staking') || c.includes('restak')) return 'check the stake can be unbonded and withdrawn';
   if (c.includes('bridge') || c.includes('cross chain')) return 'check the funds can be bridged back';
   if (c.includes('rwa')) return 'check the position can be redeemed in one window';
@@ -1141,6 +1146,30 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * capital class and 0 chain names a plan puts a position on that the
  * protocol does not run on. Every step still has 246 distinct wordings;
  * every step stays within 128–396 chars.
+ * Radar-21 fixes what the radar-21 audit found in a fresh sample (the 49
+ * multi-chain rows with 4 or more chains, never audited as a sample
+ * before — radar-19 audited the 153 single-chain rows) plus the
+ * whole-board audit re-run: the first action never named the chain on 21
+ * rows — every Perpetual / Derivatives / Basis Trading row (19) and both
+ * Prediction Market rows: "Deposit $50 of USDC as margin on Axis and
+ * open one small hedged trade" never said the margin goes on Ethereum,
+ * and "Fund $100 and place one market position on Polymarket
+ * International" never said the market is on Polygon, while every other
+ * category's first action names its chain. Both actions now name the
+ * chain (the prediction one names the USDC it funds with, too), and the
+ * one CDP Manager row's first action now names the collateral it
+ * supplies ("Supply $100 of USDC as collateral and open a CDP through
+ * Defi Saver Asset Management") instead of borrowing "against the
+ * collateral" without ever saying how much collateral there is. The
+ * same sample found the small-TVL warning contradicting the exit on the
+ * 8 small curator rows: they were told to check the position "can be
+ * withdrawn in one go" while their own exit runs through a withdrawal
+ * queue and expects a delay — the check is now the queue ("check the
+ * vault withdrawal queue is short enough to exit"). The whole-board
+ * audit re-run found 0 mismatches in every gas and capital class and 0
+ * chain names a plan puts a position on that the protocol does not run
+ * on. Every step still has 246 distinct wordings; every step stays
+ * within 128–396 chars.
  */
 /** The first letter lowercased, so a step can be prefixed with its protocol
  * ("The TAU Labs position on Ethereum: once a month, check …") and still
