@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-15. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-18. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -321,10 +321,16 @@
     cats.forEach(function (c) {
       var tr = el('tr', {
         tabindex: '0',
-        onclick: function () { state.category = c.name; state.tab = 'pre-token'; writeHash(); render(); var p = document.getElementById('board-panel'); if (p) p.scrollIntoView(); },
+        // A category row is a control, not just a row: before radar-17 it
+        // answered Enter and Space but nothing said so — a screen reader
+        // announced a plain table row. It now carries the role and the
+        // name of what it does, like the board rows and top-5 cards.
+        role: 'button',
+        'aria-label': 'Filter the board to ' + c.name,
+        onclick: function () { state.category = c.name; toPreTokenTab(); var p = document.getElementById('board-panel'); if (p) p.scrollIntoView(); },
         // Board rows answer Enter and Space; before radar-8 a category row
         // answered Enter only, so Space did nothing visible on it.
-        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); state.category = c.name; state.tab = 'pre-token'; writeHash(); render(); } }
+        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); state.category = c.name; toPreTokenTab(); } }
       },
         el('td', null, el('b', { text: c.name })),
         el('td', { class: 'num', text: String(c.n) }),
@@ -360,7 +366,10 @@
 
   function top5() {
     var cards = DATA.rows.slice(0, 5).map(function (r) {
-      return el('article', { tabindex: '0', onclick: function () { openDetail(r.slug); }, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } } },
+      // A top-5 card is a control, not just a card: before radar-17 it
+      // answered Enter and Space but nothing said so. It now carries the
+      // role and the name of what it opens, like the board rows.
+      return el('article', { tabindex: '0', role: 'button', 'aria-label': 'Open details for ' + r.name, onclick: function () { openDetail(r.slug); }, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } } },
         el('span', { class: 'rank', text: '#' + r.rank }),
         el('b', { text: r.name }),
         el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
@@ -419,7 +428,7 @@
       })
     );
     riskSelect.addEventListener('change', function () { state.risk = riskSelect.value; writeHash(); render(); });
-    var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'pre-token'; writeHash(); render(); } });
+    var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: toPreTokenTab });
     var live = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; writeHash(); render(); } });
     return el('div', { class: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
@@ -433,7 +442,20 @@
     );
   }
 
-  function sortHeader(key, label, eff) {
+  // Market cap is a live-tab sort key: the board has no market cap to
+  // sort by, so a live sort would leak into the board as an unmarked
+  // implied sort — before radar-17, sorting the live tab by market cap
+  // ascending and switching back showed Valdora Finance (#246) first
+  // with the caption "sorted by implied value, lowest first" and no
+  // header carrying aria-sort. Switching back to the board restores the
+  // board's default order instead.
+  function toPreTokenTab() {
+    state.tab = 'pre-token';
+    if (state.sort === 'mcap') { state.sort = 'implied'; state.dir = -1; }
+    writeHash(); render();
+  }
+
+  function sortHeader(key, label, eff, plain) {
     // The sort state is visible as a v/^ mark, but a screen reader could not
     // hear it: the sorted column now carries aria-sort, and every sort button
     // names the column it sorts. dir -1 is descending (highest first),
@@ -445,12 +467,17 @@
     // eff is the live tab's effective sort (see liveSort): the mark and
     // aria-sort must show what the list is actually ordered by, not the
     // board-only key that falls back to market cap.
+    // plain is the live tab's Rank column: it sorts by the same market-cap
+    // key as the Market cap header, so marking it too would put the v on
+    // two headers at once — the radar-12 defect again. It stays a working
+    // sort button, and the Market cap header carries the mark.
     var sort = eff ? eff.key : state.sort;
     var dir = eff ? eff.dir : state.dir;
-    return el('th', { scope: 'col', 'aria-sort': sort === key ? (dir < 0 ? 'descending' : 'ascending') : null },
+    var marked = !plain && sort === key;
+    return el('th', { scope: 'col', 'aria-sort': marked ? (dir < 0 ? 'descending' : 'ascending') : null },
       el('button', { type: 'button', 'aria-label': 'Sort by ' + label, onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = (key === 'name' || key === 'rank') ? 1 : -1; } writeHash(); render(); } },
         label,
-        sort === key ? el('span', { 'aria-hidden': 'true', text: dir < 0 ? ' v' : ' ^' }) : null
+        marked ? el('span', { 'aria-hidden': 'true', text: dir < 0 ? ' v' : ' ^' }) : null
       )
     );
   }
@@ -466,6 +493,18 @@
   function boardTable() {
     var list = sortedRows(rows());
     if (list.length === 0) return emptyPanel();
+    // The caption names the order the table is actually in: before radar-16
+    // it always read "strongest implied value first", even after the reader
+    // sorted by name — the first row was then 3F at #104, $6.1M, and the
+    // caption was false. The default order keeps the old wording.
+    var sortLabel = { rank: 'rank', name: 'name', tvl: 'TVL', growth: '7-day change', age: 'age', implied: 'implied value', multiple: 'category multiple' }[state.sort] || 'implied value';
+    var sortDir;
+    if (state.sort === 'name') sortDir = state.dir > 0 ? 'A to Z' : 'Z to A';
+    else if (state.sort === 'rank') sortDir = state.dir > 0 ? 'rank 1 first' : 'rank ' + DATA.board_size + ' first';
+    else sortDir = state.dir < 0 ? 'highest first' : 'lowest first';
+    var caption = (state.sort === 'implied' && state.dir < 0)
+      ? 'Pre-token protocols, strongest implied value first. Select a row for its model and farm plan.'
+      : 'Pre-token protocols, sorted by ' + sortLabel + ', ' + sortDir + '. Select a row for its model and farm plan.';
     // Bars are scaled to the board's top value, not the filtered list's, so a
     // bar means the same thing under every filter.
     var max = DATA.rows[0] ? DATA.rows[0].implied_value_usd : 1;
@@ -477,6 +516,11 @@
       var tr = el('tr', {
         'data-selected': state.selected === r.slug ? 'true' : 'false',
         tabindex: '0',
+        // A board row is a control, not just a row: before radar-17 it
+        // answered Enter and Space but nothing said so. It now carries
+        // the role and the name of what it opens, like the top-5 cards.
+        role: 'button',
+        'aria-label': 'Open details for ' + r.name,
         onclick: function () { openDetail(r.slug); },
         onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } }
       },
@@ -500,7 +544,7 @@
     return el('div', { class: 'panel', id: 'board-panel' },
       el('div', { class: 'table-wrap' },
         el('table', null,
-          el('caption', { class: 'sub', text: 'Pre-token protocols, strongest implied value first. Select a row for its model and farm plan.' }),
+          el('caption', { class: 'sub', text: caption }),
           el('thead', null, el('tr', null,
             sortHeader('rank', 'Rank'),
             sortHeader('name', 'Protocol'),
@@ -521,10 +565,18 @@
     var ls = liveSort();
     var list = sortedLiveRows(liveRows());
     if (list.length === 0) return emptyPanel();
+    // The first column used to read "live" on all 24 rows — a dead column
+    // that said nothing the tab's own heading does not. It now carries the
+    // row's rank by market cap: DATA.live arrives ordered by market cap, so
+    // the rank is a fact about the row, like the board's Rank column, and
+    // it stays with the row when the tab is sorted another way. Before
+    // radar-16 the column was constant filler.
+    var mcapRank = {};
+    DATA.live.forEach(function (r, i) { mcapRank[r.slug] = i + 1; });
     var tbody = el('tbody');
     list.forEach(function (r) {
       tbody.appendChild(el('tr', null,
-        el('td', { class: 'num', text: 'live' }),
+        el('td', { class: 'num', text: String(mcapRank[r.slug]) }),
         el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }), el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') }))),
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
         el('td', { class: 'num ' + (r.change_7d !== null && r.change_7d >= 0 ? 'pos' : 'neg'), text: fmtPct(r.change_7d) }),
@@ -538,7 +590,13 @@
           el('caption', { class: 'sub', text: 'Token live: these protocols already trade, so their market cap is a fact, not a model. They are set aside from the pre-token ranking — and their market-cap / TVL ratios are what price the categories above.' }),
           // The live table sorts like the board: before radar-14 its headers
           // were plain text and the list ignored the sort state entirely.
-          el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Status' }), sortHeader('name', 'Protocol', ls), sortHeader('tvl', 'TVL', ls), sortHeader('growth', '7d', ls), sortHeader('mcap', 'Market cap', ls), el('th', { scope: 'col', text: 'Token' }))),
+          // The Rank column is the market-cap rank, so before radar-17 it
+          // was the one header left as plain text while every other header
+          // was a sort button: clicking it did nothing, even though the
+          // column is sortable — it sorts by market cap, the order the tab
+          // arrives in. It is now the same sort button as the Market cap
+          // header, sharing the effective sort through liveSort().
+          el('thead', null, el('tr', null, sortHeader('mcap', 'Rank', ls, true), sortHeader('name', 'Protocol', ls), sortHeader('tvl', 'TVL', ls), sortHeader('growth', '7d', ls), sortHeader('mcap', 'Market cap', ls), el('th', { scope: 'col', text: 'Token' }))),
           tbody
         )
       )
@@ -677,6 +735,24 @@
 
   readHash();
   render();
+  // A shared link pasted into a tab that is already open changes only the
+  // hash — the page does not reload, so before radar-18 nothing happened:
+  // the dialog stayed shut and the filters stayed where they were, even
+  // though the address bar now named a different view. The hash is the
+  // view, so a hash change re-reads it from a clean state and re-renders.
+  // writeHash uses replaceState, which fires no hashchange, so the page's
+  // own writes cannot loop back here.
+  function resetViewState() {
+    state.q = ''; state.category = 'all'; state.chain = 'all'; state.minTvl = 0;
+    state.watchOnly = false; state.tab = 'pre-token'; state.sort = 'implied';
+    state.dir = -1; state.selected = null; state.risk = 'all';
+  }
+  window.addEventListener('hashchange', function () {
+    resetViewState();
+    readHash();
+    if (!state.selected && dialog.open) dialog.close();
+    render();
+  });
   window.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && dialog.open) dialog.close();
   });

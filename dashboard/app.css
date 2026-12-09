@@ -1,4 +1,4 @@
-/* Token Radar, model radar-15. Warm paper canvas, deep teal accent, amber for the
+/* Token Radar, model radar-18. Warm paper canvas, deep teal accent, amber for the
    watchlist: one palette, two radii, two families, everything else is spacing.
    Radar-5 densifies the tables: rows were ~68px tall, so only five board rows
    showed at 1440x900, and the category panel scrolled inside a page that
@@ -27,7 +27,16 @@
    its list ignored the sort state the board carries; its headers are now
    the same sort buttons as the board's (Protocol, TVL, 7d, Market cap),
    and a board-only sort key falls back to market cap, the order the tab
-   arrives in. */
+   arrives in. Radar-17 adds no new layout: the Live token tab's Rank
+   column was the one header left as plain text while every other header
+   was a sort button, so clicking it did nothing even though the column
+   is sortable by market cap — it is now a sort button for that key, and
+   only the Market cap header carries the mark, so the sort is never
+   claimed by two columns at once; a live market-cap sort no longer leaks
+   into the board as an unmarked implied sort when the tab is switched
+   back; and the board rows, category rows and top-5 cards, which all
+   answer Enter and Space, now carry the role and the name of what they
+   do instead of announcing as plain rows and cards. */
 :root {
   --canvas: #f4efe6;
   --surface: #fffdf8;
