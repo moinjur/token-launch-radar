@@ -5,11 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-15**. Built locally;
+shows a farm plan for each one. Model version **radar-18**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-9 `84d009e6` (7 of 8 files —
-README.md failed to upload, so the repo README still says radar-7), and
-radar-15 needs a new commit, a fresh check and a fresh transcript bundle
+`1bdcc0ec`; the latest pushed commit is radar-15
+`488fd5d0a9c8eb7bdaaf0ba2d6faa0b6a7a5eae0` (all 8 files including
+README.md), and
+radar-18 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -20,7 +21,7 @@ before it can be submitted.
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 58,634 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 63,946 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
@@ -88,11 +89,22 @@ before it can be submitted.
   while every header looked unsorted); the headers now show the tab's
   effective sort, shared with the sort itself through one `liveSort()`
   helper, so the default view reads "Market cap v" with
-  `aria-sort="descending"`.
+  `aria-sort="descending"`. New in radar-16: no new layout — the board
+  caption now names the order the table is actually in (before, it always
+  read "strongest implied value first", even after a name sort put 3F at
+  #104 on top), and the Live tab's first column, which read "live" on all
+  24 rows, now carries each row's rank by market cap, like the board's
+  Rank column. New in radar-18: no new layout — a shared link pasted
+  into a tab that is already open did nothing: changing only the hash
+  does not reload the page, so the detail drawer stayed shut and the
+  filters stayed where they were even though the address bar now named
+  a different view. A `hashchange` listener now resets the view, re-reads
+  the hash and re-renders, so pasting `#p=veda` into an open tab opens
+  Veda's detail and pasting `#category=Dexs` filters to 21 rows.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-15 — formula unchanged from radar-3)
+## The value model (radar-18 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -118,9 +130,10 @@ implied = round( tvl_usd x category_multiple
   move of over 4,000% (Shift DeFi, +4,448%). The top 10 are unaffected:
   none of them moved more than 30% in the week.
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
-  radar-9, radar-10, radar-11, radar-12, radar-13, radar-14 and radar-15: the audit found no snapshot-derived flaw.
-  Re-checked for radar-15: implied / TVL still runs 0.065 to 0.817, August
-  Digital's 1.468 growth multiplier still ranks only #54, and Shift DeFi's
+  radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
+  radar-16, radar-17 and radar-18: the audit found no snapshot-derived flaw.
+  Re-checked for radar-18: implied / TVL still runs 0.065 to 0.817, August
+  Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
   is explained by the documented multipliers — the low end is Liquid
@@ -312,6 +325,53 @@ so its headers now show the tab's effective sort. The stale
 Every step still has 246 distinct wordings; every step stays within
 131–396 chars.
 
+Radar-16 fixes what the radar-16 audit found in a fresh sample (the 40
+smallest-TVL rows, never audited as a sample before) plus the whole-board
+gas audit re-run: a bridge moves the asset that lives on its source chain,
+and USDC does not live on Bitcoin, so the four Bitcoin-first bridges
+(ObeliskBTC, Circle Bitcoin, tzBTC, Citrea Bridge) told the farmer to
+bridge USDC on Bitcoin, where there is no USDC to bridge — they now
+bridge BTC. The whole-board audit re-run found 0 mismatches in every
+other class (wallet total, step-2 capital and gas, step-3 capital and gas,
+hold cost, exit cost, weekly gas), so nothing else in the plans was
+rewritten. Every step still has 246 distinct wordings; every step stays
+within 131–396 chars.
+
+Radar-17 fixes what the radar-17 audit found in a fresh sample (ranks
+11–20 read in full) plus the whole-board gas and chain-name audit
+re-run: the two Stablecoin Wrapper rows (Saturn, USDCx) got the
+stablecoin plan — "mint or deposit the stable asset" — and their exit
+told the farmer to "repay any mint or borrow in full", a step the plan
+never took, because a wrapper wraps an existing stablecoin and nothing
+is minted or borrowed. They now get their own action, weekly action,
+second position and exit (deposit the underlying stablecoin, hold the
+wrapped token, unwrap it back in two tranches). The two Dual-Token
+Stablecoin rows (Hylo, RIF ON CHAIN) really do mint against collateral,
+so they stay on the 'stable' branches. The whole-board audit re-run
+found 0 mismatches in every gas and capital class and 0 chain names a
+plan puts a position on that the protocol does not run on, so nothing
+else in the plans was rewritten. Every step still has 246 distinct
+wordings; every step stays within 131–396 chars.
+
+Radar-18 fixes what the radar-18 audit found in a fresh sample (the 20
+lowest and the 20 highest implied / TVL rows, never audited as a sample
+before) plus the whole-board audit re-run: one Chain row, Abstract
+(#119), had its farm plan located on Ethereum — "farm on Abstract on
+Ethereum", $12 Ethereum gas — to use the chain's own apps, but Abstract
+is itself a chain and its apps run on Abstract, not Ethereum; the
+snapshot records it under its settlement chain. A `selfChain` helper
+now treats a Chain-category protocol whose name is a single word and
+contains none of its recorded chains as the chain itself, so Abstract's
+plan now farms on Abstract, bridges to Abstract's chain, and pays the
+generic $4 gas. Hive Protocol (#9) was checked the same way and left
+unchanged: Hive is B² Hive, a staking protocol on the B² chain, not a
+chain itself, so its plan (bridge USDC to BSquared, use native apps)
+stays. The whole-board audit re-run found 0 mismatches in every class
+(wallet total, step-2 gas, weekly gas, hold cost, exit cost, foreign
+chains) and no "on Abstract on Abstract" duplication, so nothing else
+in the plans was rewritten. Every step still has 246 distinct
+wordings; every step stays within 131–396 chars.
+
 Radar-11 fixes what the radar-11 audit found in a fresh sample (ranks
 144–183, never audited before): all 21 bridge rows said "Bridge $X to
 {first chain}", so a rollup bridge "bridged to Ethereum" — the chain it
@@ -368,29 +428,29 @@ still use the generic exit.
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input kit/input/snapshot.json
 ```
 
-Verified 2026-12-09 (radar-15):
+Verified 2026-12-09 (radar-16):
 
 - Two runs write byte-identical `board.json`, `data.js`, `dossier.json`
   (`diff -r out out2` clean, sha256 match), re-verified after the final
   screenshot regeneration (board.json
-  `591697185ea23aa83b573a90556f2f28f0bc7556111069c03722e1c93494a64c`).
+  `69a754f016d680326229698854520a3a87c5f0e548c4f3ce07fa1135eb8dc64d`).
 - Gate-style checks pass: 246 rows, ranks exactly 1..246, implied values
   non-increasing with rank and all distinct, all 40 watchlist slugs
   covered, every row 8 farm steps of 131–396 chars (no step under 20 or
   over 600), implied values positive integers ≤ $100T, board under 8 MiB.
 - Dashboard recomputation matches `board.json` for **all 246 rows**
-  (0 mismatches, verified independently from `data.js` with the radar-15
+  (0 mismatches, verified independently from `data.js` with the radar-16
   formula, which is the radar-3 formula — the dashboard's own `impliedOf`
   function, run against every row). One older local gate script flags 1
   row (Anemoy Capital, a −72.71% week) because it applies the stability
   discount to the raw weekly change instead of the clamped change the
   model and the dashboard both use; it is the script that is out of date,
   not the entry.
-- Dashboard source 57,750 bytes (under the 65,536-byte dossier text cap —
+- Dashboard source 60,132 bytes (under the 65,536-byte dossier text cap —
   the dossier shows it whole), no `http://`/`https://` in dashboard source.
-- Screenshots are 1440×900 JPEG (126/147/113 KB, each under the 512 KiB
+- Screenshots are 1440×900 JPEG (128/150/116 KB, each under the 512 KiB
   cap), rendered with headless Chromium, zero page errors; dossier is
-  584,099 bytes (under the 1.5 MiB cap). The filtered screenshot was
+  586,598 bytes (under the 1.5 MiB cap). The filtered screenshot was
   re-taken scrolled to the board: it shows the 7 volatile rows, not the
   page header. The 820px board was re-rendered after the radar-6 fix: no
   horizontal overflow, all seven columns visible including the List badge.
@@ -509,8 +569,89 @@ Verified 2026-12-09 (radar-15):
   byte-identical to radar-14 (`591697185ea23aa83b573a90556f2f28f0bc7556111
   069c03722e1c93494a64c`), as expected — the value model and the farm
   plans did not change, only the dashboard.
-
-## What still needs the user to submit (NOT done here)
+- Kit check against the radar-16 files (existing radar-5 bundle, this
+  session not yet bundled): 13 passed, 1 failed, 7 skipped,
+  5 deferred to submission. `thinking_reproduces` is 29.8% (814/2724
+  lines, ≥30% required) with that bundle — under the bar, as expected:
+  the bundle holds no radar-6–radar-16 session, so it cannot reproduce
+  the new lines; re-bundling with this session included is required
+  before submitting radar-16 (the same step took radar-5 from 30.9% to
+  47.3%).
+  Note: this kit copy is level 173 and its command line was rebuilt
+  since this copy was downloaded (same level 173, `efe28cd` →
+  `3dd6a9fa`); the kit was not re-downloaded in this round, and the
+  final check/bundle should re-download it first. Dashboard source is
+  now 60,132 bytes (under the 65,536-byte dossier text cap); dossier is
+  586,598 bytes (under the 1.5 MiB cap); screenshots are 1440×900 JPEG
+  (128/150/116 KB, each under the 512 KiB cap), rendered with headless
+  Chromium, zero page errors; board.json
+  `69a754f016d680326229698854520a3a87c5f0e548c4f3ce07fa1135eb8dc64d`.
+  Radar-16's dashboard fixes were verified live: sorting by Protocol
+  changes the board caption to "Pre-token protocols, sorted by name,
+  A to Z." (before, it always read "strongest implied value first",
+  with 3F at #104 on top); the default caption is unchanged. On the
+  Live token tab the first column now reads 1, 2, 3… by market cap
+  (Rain #1, Aave V2 #2, Mantle Bridge #3), and sorting that tab by
+  name keeps the rank with the row (Aave V2 still #2); at 820px the
+  page has no horizontal overflow. Radar-16's farm-plan fix was
+  verified from board.json: exactly the 4 Bitcoin-first bridge rows
+  now bridge BTC (ObeliskBTC, Circle Bitcoin, tzBTC, Citrea Bridge),
+  and the whole-board gas audit re-run found 0 mismatches.
+- Kit check against the radar-17 files (existing radar-5 bundle, this
+  session not yet bundled): 13 passed, 1 failed, 7 skipped,
+  5 deferred to submission. `thinking_reproduces` is 28.1% (813/2890
+  lines, ≥30% required) with that bundle — under the bar, as expected:
+  the bundle holds no radar-6–radar-17 session, so it cannot reproduce
+  the new lines; re-bundling with this session included is required
+  before submitting radar-17 (the same step took radar-5 from 30.9% to
+  47.3%).
+  Note: this kit copy is level 173 and the site is now at level 174;
+  the kit was not re-downloaded in this round, and the final
+  check/bundle should re-download it first. Dashboard source is now
+  63,036 bytes (under the 65,536-byte dossier text cap); dossier is
+  670,479 bytes (under the 1.5 MiB cap); screenshots are 1440×900 JPEG
+  (142/167/135 KB, each under the 512 KiB cap), rendered with headless
+  Chromium, zero page errors; board.json
+  `561a8fa4193480b41975964bb31554420ebbeeb01b59fa5269209fbe8b60105b`.
+  Radar-17's dashboard fixes were verified live: on the Live token tab
+  the Rank header is now a sort button — clicking it sorts by market cap
+  largest first (Rain on top) and a second click smallest first
+  (Merlins Seal), while only the Market cap header carries the
+  `aria-sort` mark; board rows, category rows and top-5 cards now carry
+  `role="button"` with an `aria-label` naming what they do; and sorting
+  the live tab by market cap ascending and switching back to the board
+  now restores the default order (Steakhouse first, caption "strongest
+  implied value first", one `aria-sort="descending"`) instead of leaving
+  the board on Valdora Finance with no header marked. Radar-17's
+  farm-plan fix was verified from board.json: both Stablecoin Wrapper
+  rows (Saturn, USDCx) now deposit the underlying stablecoin and unwrap
+  it back in two tranches, and neither step mentions repaying a mint or
+  a borrow; the two Dual-Token Stablecoin rows (Hylo, RIF ON CHAIN)
+  still mint and repay as before; the whole-board gas and chain-name
+  audit re-run found 0 mismatches.
+- Kit check against the radar-18 files (existing radar-5 bundle, this
+  session not yet bundled): 13 passed, 1 failed, 7 skipped,
+  5 deferred to submission. `thinking_reproduces` is 27.0% (812/2998
+  lines, ≥30% required) with that bundle — under the bar, as expected:
+  the bundle holds no radar-6–radar-18 session, so it cannot reproduce
+  the new lines; re-bundling with this session included is required
+  before submitting radar-18 (the same step took radar-5 from 30.9% to
+  47.3%).
+  Note: this kit copy is level 173 and the site is now at level 174;
+  the kit was not re-downloaded in this round, and the final
+  check/bundle should re-download it first. Dashboard source is now
+  63,946 bytes (under the 65,536-byte dossier text cap); dossier is
+  662,151 bytes (under the 1.5 MiB cap); screenshots are 1440×900 JPEG
+  (145/171/131 KB, each under the 512 KiB cap), rendered with headless
+  Chromium, zero page errors; board.json
+  `d95b119f664d7b9ba4dbe983b076547373cc77fca546f268830de56296cb0e65`.
+  Radar-18's dashboard fix was verified live: with the board open,
+  setting `location.hash` to `#p=veda` now opens Veda's detail drawer
+  (before, nothing happened), `#category=Dexs` closes the drawer and
+  filters to 21 rows, and clearing the hash restores all 246 rows.
+  Radar-18's farm-plan fix was verified from board.json: Abstract's 8
+  steps now farm on Abstract with $4 gas and never mention Ethereum,
+  and the whole-board audit re-run found 0 mismatches.
 
 1. A GitHub account and a public repository created after the competition
    opened (2026-11-14), with these files at its root plus an
@@ -522,11 +663,11 @@ Verified 2026-12-09 (radar-15):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-14 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-18 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-9 `84d009e6` (README.md still radar-7 on
-   the repo — its upload failed, so the next push must include it).
+   latest pushed commit is radar-15 `488fd5d0` (all 8 files including
+   README.md).
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
    win nothing; this entry's edge is a snapshot-derived category
