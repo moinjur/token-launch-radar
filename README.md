@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-22**. Built locally;
+shows a farm plan for each one. Model version **radar-23**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-21
-`d84a22c` (all 8 files including
+`1bdcc0ec`; the latest pushed commit is radar-22
+`5432990a956c15d77489c4a7f1d094ffd3e5b8ab` (all 8 files including
 README.md), and
-radar-22 needs a new commit, a fresh check and a fresh transcript bundle
+radar-23 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -21,7 +21,7 @@ before it can be submitted.
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 64,364 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 65,402 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
@@ -118,11 +118,16 @@ before it can be submitted.
   exits through a queue, a lending position repays first, a BTC-pegged
   asset is redeemed), so each kind now gets its own check, and the
   model table's top-10-by-rows now breaks its tie by total implied
-  value, so CDP takes the 10th slot over Yield Aggregator.
+  value, so CDP takes the 10th slot over Yield Aggregator. New in
+  radar-23: no new layout — the small-TVL check's DEX wording
+  ("unwound in one trade") contradicted the plan's own exit, which
+  removes liquidity in two tranches, so the check now names the
+  two-tranche unwind, and the page no longer makes a failed request
+  (its only one was the browser's automatic favicon fetch, 404).
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-21 — formula unchanged from radar-3)
+## The value model (radar-23 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -149,9 +154,9 @@ implied = round( tvl_usd x category_multiple
   none of them moved more than 30% in the week.
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
-  radar-16, radar-17, radar-18, radar-19, radar-20, radar-21 and
-  radar-22: the audit found no snapshot-derived flaw.
-  Re-checked for radar-22: implied / TVL still runs 0.065 to 0.817, August
+  radar-16, radar-17, radar-18, radar-19, radar-20, radar-21,
+  radar-22 and radar-23: the audit found no snapshot-derived flaw.
+  Re-checked for radar-23: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -441,6 +446,27 @@ position on that the protocol does not run on. Every step still has
 128-char floor is the Chain rows' short first action, not a truncated
 step).
 
+Radar-23 fixes what the radar-23 audit found in a fresh sample (the 40
+lowest rows, ranks 207–246, never audited as a sample before — radar-19
+audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
+chains, radar-22 the 44 rows with 2 or 3 chains) plus the whole-board
+audit re-run: the small-TVL check's DEX wording, "check the position
+can be unwound in one trade", contradicted the plan's own exit on the
+10 small Dexs rows — the last of the class radar-21 and radar-22 fixed
+for the other kinds. Their exits remove liquidity in two tranches to
+limit slippage, so one trade is the one thing the plan never does, and
+in a thin pool it is exactly what would move the price; the check is
+now "check the pool can clear the position in two tranches without
+moving the price". The same branch covers Leveraged Farming and
+Liquidity Manager rows, whose exits remove liquidity in two tranches
+too, though no small row of either kind exists on this board. The
+dashboard fix is small: the page made one failed request, the
+browser's automatic favicon fetch (404, no favicon is linked), so
+index.html now links an empty data-URI icon and the page loads with
+zero failed requests. The whole-board audit re-run found 0 mismatches
+in every gas and capital class and 0 chain names a plan puts a
+position on that the protocol does not run on. Every step still has
+246 distinct wordings; every step stays within 128–396 chars.
 Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
 rows with 2 or 3 chains, never audited as a sample before — radar-19
 audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
@@ -866,13 +892,37 @@ Verified 2026-12-09 (radar-16):
   KB, each under the 512 KiB cap), rendered with headless Chromium,
   zero page errors; board.json
   `834229bbb6e2ed31995404577ee26dc6739e516a7159d48099e3d329da602930`.
-- Kit check against the radar-22 files (existing radar-5 bundle, this
+  Radar-23's fixes were verified live and from board.json: the 10
+  small Dexs rows' step-3 check now reads "check the pool can clear
+  the position in two tranches without moving the price" (before:
+  "check the position can be unwound in one trade"), and "unwound in
+  one trade" and "withdrawn in one go" now fire on 0 rows board-wide.
+  The dashboard fix was verified live: the page loads with zero
+  console/page errors and zero failed requests (before: the favicon
+  fetch 404'd), at 1440×900 and 820px with no horizontal overflow;
+  search "steak" keeps the caret and shows 1 board row, name sort
+  puts 3F first with the caption "sorted by name, A to Z", the
+  detail drawer opens (3F, then Steakhouse at #p=steakhouse-financial)
+  and the volatile filter shows 7 rows. The whole-board audit re-run
+  found 0 mismatches in every gas and capital class and 0 chain names
+  a plan puts a position on that the protocol does not run on (the 3
+  gas flags and 42 chain flags are audit-script artifacts: Abstract's
+  self-chain gas, thBill's Ethereum gas on a [Stable, Ethereum] row,
+  and chain names inside protocol names like Ink Bridge, plus the verb
+  "Mint"), and the dashboard's own recomputation matches board.json
+  for all 246 rows. Dashboard source is now 65,402 bytes (under the
+  65,536-byte dossier text cap, 134 bytes of headroom); dossier is
+  681,202 bytes (under the 1.5 MiB cap); screenshots are 1440×900 JPEG
+  (142/167/141 KB, each under the 512 KiB cap), rendered with headless
+  Chromium, zero page errors and zero failed requests; board.json
+  `c5aebf4c07942ea5ed7eeff2090aefd90448a12d9af0b59fda8b434188f7c953`.
+- Kit check against the radar-23 files (existing radar-5 bundle, this
   session not yet bundled): 13 passed, 1 failed, 7 skipped,
-  5 deferred to submission. `thinking_reproduces` is 23.8% (798/3343
+  5 deferred to submission. `thinking_reproduces` is 22.9% (798/3482
   lines, ≥30% required) with that bundle — under the bar, as expected:
-  the bundle holds no radar-6–radar-22 session, so it cannot reproduce
+  the bundle holds no radar-6–radar-23 session, so it cannot reproduce
   the new lines; re-bundling with this session included is required
-  before submitting radar-22 (the same step took radar-5 from 30.9% to
+  before submitting radar-23 (the same step took radar-5 from 30.9% to
   47.3%).
   Note: this kit copy is level 173 and the site is now at level 174;
   the kit was not re-downloaded in this round, and the final
