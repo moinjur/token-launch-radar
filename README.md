@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-20**. Built locally;
+shows a farm plan for each one. Model version **radar-21**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-19
-`34bd9addb58c71220e1705285ac87dd2be7404a1` (all 8 files including
+`1bdcc0ec`; the latest pushed commit is radar-20
+`788ffe10081fadaa5b32d85ecf8a0431cf1876bb` (all 8 files including
 README.md), and
-radar-20 needs a new commit, a fresh check and a fresh transcript bundle
+radar-21 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -109,11 +109,14 @@ before it can be submitted.
   Abstract", "a second native app on BSquared") instead of "{name}'s
   chain". New in radar-20: no new layout — the model panel's multiple
   table lists 10 of 37 categories but nothing said so; it now reads
-  "Top 10 categories by rows on the board."
+  "Top 10 categories by rows on the board." New in radar-21: the sort
+  button in each table header now fills the whole header cell — it used
+  to be only as wide as its label (76px inside a 196px Market cap cell),
+  so clicking the rest of the header did nothing.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-20 — formula unchanged from radar-3)
+## The value model (radar-21 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -140,8 +143,8 @@ implied = round( tvl_usd x category_multiple
   none of them moved more than 30% in the week.
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
-  radar-16, radar-17, radar-18, radar-19 and radar-20: the audit found no snapshot-derived flaw.
-  Re-checked for radar-20: implied / TVL still runs 0.065 to 0.817, August
+  radar-16, radar-17, radar-18, radar-19, radar-20 and radar-21: the audit found no snapshot-derived flaw.
+  Re-checked for radar-21: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -430,6 +433,37 @@ position on that the protocol does not run on. Every step still has
 246 distinct wordings; every step stays within 128–396 chars (the
 128-char floor is the Chain rows' short first action, not a truncated
 step).
+
+Radar-21 fixes what the radar-21 audit found in a fresh sample (the 49
+multi-chain rows with 4 or more chains, never audited as a sample
+before — radar-19 audited the 153 single-chain rows) plus the
+whole-board audit re-run: the first action never named the chain on 21
+rows — every Perpetual / Derivatives / Basis Trading row (19) and both
+Prediction Market rows: "Deposit $50 of USDC as margin on Axis and open
+one small hedged trade" never said the margin goes on Ethereum, and
+"Fund $100 and place one market position on Polymarket International"
+never said the market is on Polygon, while every other category's first
+action names its chain. Both actions now name the chain (the prediction
+one names the USDC it funds with, too), and the one CDP Manager row's
+first action now names the collateral it supplies ("Supply $100 of USDC
+as collateral and open a CDP through Defi Saver Asset Management")
+instead of borrowing "against the collateral" without ever saying how
+much collateral there is. The same sample found the small-TVL warning
+contradicting the exit on the 8 small curator rows: they were told to
+check the position "can be withdrawn in one go" while their own exit
+runs through a withdrawal queue and expects a delay — the check is now
+the queue ("check the vault withdrawal queue is short enough to exit").
+The dashboard's sort buttons now fill their whole header cell: the
+button was only as wide as its label (76px inside a 196px Market cap
+cell at 1440px), so a reader clicking the column head to sort it hit
+dead space more often than the button — verified live, a click on the
+centre of the header cell now sorts at 1440px and at 820px, where the
+button's margins are matched to the narrower cell padding. The
+whole-board audit re-run found 0 mismatches in every gas and capital
+class and 0 chain names a plan puts a position on that the protocol does
+not run on (the 17 substring flags were Plume inside Plume Mainnet and
+Bifrost inside Bifrost Network). Every step still has 246 distinct
+wordings; every step stays within 128–396 chars.
 
 Radar-11 fixes what the radar-11 audit found in a fresh sample (ranks
 144–183, never audited before): all 21 bridge rows said "Bridge $X to
@@ -754,6 +788,38 @@ Verified 2026-12-09 (radar-16):
   JPEG (157/185/141 KB, each under the 512 KiB cap), rendered with
   headless Chromium, zero page errors; board.json
   `22c4d33f3629e65c9fbd38d511d737601762f241040d081018051244c198bf30`.
+  Radar-21's fixes were verified live and from board.json: the 21
+  rows' first action now names its chain — "Deposit $50 of USDC as
+  margin on Axis on Ethereum", "Fund $100 of USDC and place one market
+  position on Polymarket International on Polygon" — and Defi Saver's
+  first action now supplies the collateral ("Supply $100 of USDC as
+  collateral and open a CDP through Defi Saver Asset Management"); the
+  8 small curator rows' small-TVL check is now the withdrawal queue
+  ("check the vault withdrawal queue is short enough to exit", before:
+  "check the position can be withdrawn in one go"). The dashboard fix
+  was verified live: the sort button now fills its whole header cell
+  (215px in a 215px Market cap cell at 1440px, 106px in a 106px cell at
+  820px, before: 76px in a 196px cell), and a click on the centre of
+  the header cell sorts at both widths (first row 1 → 246, aria-sort
+  ascending). The whole-board audit re-run found 0 mismatches in every
+  gas and capital class and 0 chain names a plan puts a position on
+  that the protocol does not run on. Dashboard source is now 64,995
+  bytes (under the 65,536-byte dossier text cap); dossier is 724,740
+  bytes (under the 1.5 MiB cap); screenshots are 1440×900 JPEG
+  (160/189/143 KB, each under the 512 KiB cap), rendered with headless
+  Chromium, zero page errors; board.json
+  `185a1950a68e48e3163a08eb6403c3cbf51a6ecdd6795c4f5b82db9b66fecbff`.
+- Kit check against the radar-21 files (existing radar-5 bundle, this
+  session not yet bundled): 13 passed, 1 failed, 7 skipped,
+  5 deferred to submission. `thinking_reproduces` is 24.5% (800/3258
+  lines, ≥30% required) with that bundle — under the bar, as expected:
+  the bundle holds no radar-6–radar-21 session, so it cannot reproduce
+  the new lines; re-bundling with this session included is required
+  before submitting radar-21 (the same step took radar-5 from 30.9% to
+  47.3%).
+  Note: this kit copy is level 173 and the site is now at level 174;
+  the kit was not re-downloaded in this round, and the final
+  check/bundle should re-download it first.
 
 1. A GitHub account and a public repository created after the competition
    opened (2026-11-14), with these files at its root plus an
