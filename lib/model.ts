@@ -1,4 +1,4 @@
-// Token Radar model, version radar-15.
+// Token Radar model, version radar-18.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-15';
+export const MODEL_VERSION = 'radar-18';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -403,6 +403,32 @@ function chainOf(p: SnapshotProtocol): string {
   return usable.length > 0 ? usable[0]! : (p.chains.length > 0 ? p.chains[0]! : 'its main chain');
 }
 
+/**
+ * The chain a Chain-category protocol IS, when the snapshot does not name
+ * it: a Chain-category protocol whose name is one word is itself a chain
+ * — Abstract, Fraxtal — and the snapshot records it under its settlement
+ * chain (Ethereum), so the plan must not locate the position on Ethereum
+ * to use the chain's own apps: the apps run on the chain itself, not on
+ * its settlement layer. The chain is then the protocol's own name, and
+ * the plan's gas follows it (the generic low-fee figure, not Ethereum's
+ * $12). A multi-word Chain name (Hive Protocol, Chiliz Governance
+ * Staking) names a protocol or app, not a chain, and a recorded chain
+ * that appears in the name (Noble, XION, Chiliz) is the chain itself —
+ * those rows are unchanged. On this board exactly one row qualifies:
+ * Abstract (#119).
+ */
+function selfChain(p: SnapshotProtocol): string | null {
+  if ((p.category ?? '').toLowerCase() !== 'chain') return null;
+  if (/\s/.test(p.name.trim())) return null;
+  if (p.chains.some((c) => p.name.toLowerCase().includes(c.toLowerCase()))) return null;
+  return p.name;
+}
+
+/** "Name on Chain", or just the name when the chain IS the protocol. */
+function placeFor(name: string, chain: string): string {
+  return chain === name ? name : `${name} on ${chain}`;
+}
+
 /** A second chain when the protocol runs on more than one, else the first.
  * "Stable" is skipped here too, so a second position never lands "on Stable". */
 function secondChainOf(p: SnapshotProtocol): string | null {
@@ -430,9 +456,11 @@ function gasForChain(chain: string): { setup: number; weekly: number; unwind: nu
   return { setup: 4, weekly: 4, unwind: 4 };
 }
 
-/** Gas for one transaction on the protocol's first chain. */
+/** Gas for one transaction on the protocol's first chain — the chain the
+ * plan farms on, which for a self-chain row (Abstract) is the protocol
+ * itself, not the settlement chain the snapshot records it under. */
 function gasFor(p: SnapshotProtocol): { setup: number; weekly: number; unwind: number } {
-  return gasForChain(chainOf(p));
+  return gasForChain(selfChain(p) ?? chainOf(p));
 }
 
 /** How long to hold, from the protocol's age: younger protocols get a longer qualifying window. */
@@ -491,10 +519,24 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   // rollup bridge "bridged to Ethereum" — the chain it bridges FROM. The
   // destination is named only as the destination chain, never as the
   // protocol's first chain.
-  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of USDC through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
+  // A bridge moves the asset that lives on its source chain: USDC does not
+  // live on Bitcoin, so a bridge whose first chain is Bitcoin bridges BTC,
+  // not USDC. Before radar-16 every bridge row bridged USDC, including the
+  // four Bitcoin-first bridges (ObeliskBTC, Circle Bitcoin, tzBTC, Citrea
+  // Bridge), where there is no USDC to bridge.
+  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of ${chain === 'Bitcoin' ? 'BTC' : 'USDC'} through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
   if (c.includes('staking') || c.includes('restak') || c.includes('staking pool')) return `Stake $${capital} of ${stakeAsset(chain)} through ${name} on ${chain} and keep the receipt token.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Deposit $${capital} of USDC as margin on ${name} and open one small hedged trade worth under $${capital}.`;
   if (c.includes('prediction')) return `Fund $${capital} and place one market position on ${name}, then leave it to settle.`;
+  // A stablecoin wrapper wraps an existing stablecoin: it does not mint one
+  // and nothing is borrowed against it, so the plan deposits the underlying
+  // stablecoin and holds the wrapped token. Before radar-17 the two wrapper
+  // rows (Saturn, USDCx) got the stablecoin branch — "mint or deposit the
+  // stable asset" — and their exit told the farmer to "repay any mint or
+  // borrow in full", a step the plan never took. The dual-token stablecoin
+  // rows (Hylo, RIF ON CHAIN) really do mint against collateral, so they
+  // stay on the 'stable' branches below.
+  if (c.includes('wrapper')) return `Deposit $${capital} of the underlying stablecoin through ${name} on ${chain} and hold the wrapped token.`;
   if (c.includes('stable')) return `Mint or deposit $${capital} of the stable asset through ${name} on ${chain} and hold it.`;
   if (c.includes('rwa')) return `Mint $${capital} of ${name}'s yield-bearing asset on ${chain} and hold it for the full term.`;
   if (c.includes('insurance')) return `Buy $${capital} of cover from ${name} on ${chain} and keep the policy active.`;
@@ -529,6 +571,7 @@ function weeklyActionFor(p: SnapshotProtocol): string {
   if (c.includes('index')) return 'a buy or a rebalance check';
   if (c.includes('insurance')) return 'a cover check or a renewal';
   if (c.includes('privacy')) return 'a private deposit';
+  if (c.includes('wrapper')) return 'a wrap or a peg check';
   if (c.includes('stable')) return 'a mint or a peg check';
   if (c.includes('chain')) return 'a native-app transaction';
   if (c.includes('liquidity manager')) return 'a liquidity top-up or a rebalance';
@@ -567,6 +610,7 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('index')) return `Buy a second $${half} of the ${p.name} index ${where} at a different weight, so the wallet shows two index buys instead of one doubled deposit.`;
   if (c.includes('insurance')) return `Buy a second $${half} of cover from ${p.name} ${where} for a different risk, so the wallet shows two policies instead of one doubled deposit.`;
   if (c.includes('privacy')) return `Make a second $${half} private deposit through ${p.name} ${where}, so the wallet shows two deposits instead of one doubled one.`;
+  if (c.includes('wrapper')) return `Deposit a second $${half} of the underlying stablecoin through ${p.name} ${where} and hold the wrapped token, so the wallet shows two wrapped positions instead of one doubled deposit.`;
   if (c.includes('stable')) return `Mint a second $${half} of the stable asset through ${p.name} ${where}, so the wallet shows two mints instead of one doubled deposit.`;
   if (c.includes('chain')) return `Use a second native app on ${p.name}'s chain with $${half}, so the wallet shows two apps instead of one doubled deposit.`;
   if (c.includes('cedefi')) return `Deposit a second $${half} into a different ${p.name} yield account ${where}, so the wallet shows two accounts instead of one doubled deposit.`;
@@ -680,6 +724,13 @@ function exitStepFor(p: SnapshotProtocol): FarmStep {
   }
   if (c.includes('yield') || c.includes('yield aggregator')) {
     return { text: `Before you withdraw, check the vault's withdrawal fee and queue, then withdraw in two tranches; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  // A wrapper's exit unwraps: there is no mint or borrow to repay, so the
+  // stablecoin branch's "repay any mint or borrow in full" describes a
+  // step the wrapper plan never took. Before radar-17 both wrapper rows
+  // (Saturn, USDCx) got that exit.
+  if (c.includes('wrapper')) {
+    return { text: `Before you withdraw, unwrap the wrapped token back into the underlying stablecoin in two tranches while the peg is within 1%; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
   }
   if (c.includes('stable') || c.includes('cdp') || c.includes('collateral')) {
     return { text: `Before you withdraw, repay any mint or borrow in full, then redeem in two tranches while the peg is within 1%; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
@@ -958,6 +1009,50 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * instead of $12): the bridging transaction is submitted on the source
  * chain, so it now pays the first chain's gas and the step names the
  * source chain it bridges from.
+ * Radar-16 fixes what the radar-16 audit found in a fresh sample (the 40
+ * smallest-TVL rows, never audited as a sample before) plus the whole-board
+ * gas audit re-run: a bridge moves the asset that lives on its source
+ * chain, and USDC does not live on Bitcoin, so the four Bitcoin-first
+ * bridges (ObeliskBTC, Circle Bitcoin, tzBTC, Citrea Bridge) told the
+ * farmer to bridge USDC on Bitcoin, where there is no USDC to bridge;
+ * they now bridge BTC. The whole-board audit re-run found 0 mismatches
+ * in every other class (wallet total, step-2 capital and gas, step-3
+ * capital and gas, hold cost, exit cost, weekly gas), so nothing else in
+ * the plans was rewritten. Every step still has 246 distinct wordings;
+ * every step stays within 131–396 chars.
+ * Radar-17 fixes what the radar-17 audit found in a fresh sample (ranks
+ * 11–20 read in full) plus the whole-board gas and chain-name audit
+ * re-run: the two Stablecoin Wrapper rows (Saturn, USDCx) got the
+ * stablecoin plan — "mint or deposit the stable asset" — and their exit
+ * told the farmer to "repay any mint or borrow in full", a step the plan
+ * never took, because a wrapper wraps an existing stablecoin and nothing
+ * is minted or borrowed. They now get their own action, weekly action,
+ * second position and exit (deposit the underlying stablecoin, hold the
+ * wrapped token, unwrap it back in two tranches). The two Dual-Token
+ * Stablecoin rows (Hylo, RIF ON CHAIN) really do mint against collateral,
+ * so they stay on the 'stable' branches. The whole-board audit re-run
+ * found 0 mismatches in every gas and capital class and 0 chain names a
+ * plan puts a position on that the protocol does not run on, so nothing
+ * else in the plans was rewritten. Every step still has 246 distinct
+ * wordings; every step stays within 131–396 chars.
+ * Radar-18 fixes what the radar-18 audit found in a fresh sample (the 20
+ * lowest and 20 highest implied / TVL rows, never audited as a sample
+ * before) plus the whole-board audit re-run: one Chain row, Abstract
+ * (#119), was farmed on the wrong chain. Its category is Chain and its
+ * name is one word, so it IS a chain — but the snapshot records it under
+ * its settlement chain, Ethereum, and the plan located the position
+ * there ("farm on Abstract on Ethereum", $12 of Ethereum gas) to use
+ * the chain's own apps, which run on Abstract, not on Ethereum. A
+ * Chain-category protocol whose name is one word and whose recorded
+ * chains never name it is now farmed on its own chain, named by the
+ * protocol itself, with the generic low-fee gas and no duplicated
+ * "on Abstract on Abstract" in any step. The rule catches exactly one
+ * board row: Hive Protocol is two words (a protocol on BSquared, kept
+ * bridging there), and Noble, XION and Chiliz name their own chain in
+ * the record. The whole-board audit re-run found 0 mismatches in every
+ * gas and capital class and 0 chain names a plan puts a position on that
+ * the protocol does not run on. Every step still has 246 distinct
+ * wordings; every step stays within 131–396 chars.
  */
 /** The first letter lowercased, so a step can be prefixed with its protocol
  * ("The TAU Labs position on Ethereum: once a month, check …") and still
@@ -967,7 +1062,9 @@ function lowerFirst(s: string): string {
 }
 
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
-  const chain = chainOf(p);
+  // The chain the plan farms on: the protocol's own chain when it is one
+  // (Abstract), else its first recorded chain. See selfChain.
+  const chain = selfChain(p) ?? chainOf(p);
   const second = secondChainOf(p);
   const capital = capitalFor(p);
   const gas = gasFor(p);
@@ -1025,19 +1122,19 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   // in general.
   const logTail = logTailFor(p);
   const logStep = volatile
-    ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the TVL each week, so the next plan starts from the settled level, not the spike.`
+    ? `Write the wallet, the dates and every transaction hash in a farm log for ${placeFor(p.name, chain)}, and log the TVL each week, so the next plan starts from the settled level, not the spike.`
     : old
-      ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and log the dates, so a launch that never comes does not turn into more exposure.`
+      ? `Write the wallet, the dates and every transaction hash in a farm log for ${placeFor(p.name, chain)}, and log the dates, so a launch that never comes does not turn into more exposure.`
       : small
-        ? `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and ${smallLogTailFor(p)}`
-        : `Write the wallet, the dates and every transaction hash in a farm log for ${p.name} on ${chain}, and ${logTail}`;
+        ? `Write the wallet, the dates and every transaction hash in a farm log for ${placeFor(p.name, chain)}, and ${smallLogTailFor(p)}`
+        : `Write the wallet, the dates and every transaction hash in a farm log for ${placeFor(p.name, chain)}, and ${logTail}`;
   // The risk check and the exit are the last two steps that never named
   // their protocol: two rows of one kind got byte-identical instructions.
   // Each now opens with the position it belongs to — the protocol, its
   // chain — and then the same per-kind check or exit as before.
   const risk = riskStepFor(p, gas);
   const riskStep: FarmStep = {
-    text: `The ${p.name} position on ${chain}: ${lowerFirst(risk.text)}`,
+    text: `The ${placeFor(p.name, chain)} position: ${lowerFirst(risk.text)}`,
     cost: risk.cost,
     time: risk.time,
   };
@@ -1049,13 +1146,13 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   // was the one transaction in the plan with no price at all.
   const exitTxs = exit.text.includes('two tranches') ? 2 : 1;
   const exitStep: FarmStep = {
-    text: `When you exit ${p.name} on ${chain}: ${lowerFirst(exit.text)}`,
+    text: `When you exit ${placeFor(p.name, chain)}: ${lowerFirst(exit.text)}`,
     cost: `about $${exitTxs * gas.unwind} of gas to withdraw, and never pay to claim`,
     time: exit.time,
   };
   return [
     {
-      text: `Use a fresh wallet that holds only the $${totalCapital} you plan to farm on ${p.name} on ${chain}, and keep its seed phrase offline on paper.`,
+      text: `Use a fresh wallet that holds only the $${totalCapital} you plan to farm on ${placeFor(p.name, chain)}, and keep its seed phrase offline on paper.`,
       // Creating the wallet costs no gas: the deposit in step 2 IS the first
       // transaction, and it already pays the setup gas. Before radar-13
       // this step charged that same gas again, on all 246 rows.
