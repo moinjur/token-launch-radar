@@ -1,4 +1,4 @@
-// Token Radar model, version radar-21.
+// Token Radar model, version radar-22.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 and radar-22 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-21';
+export const MODEL_VERSION = 'radar-22';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -920,8 +920,27 @@ function smallUnwindFor(p: SnapshotProtocol): string {
   // transaction. Before radar-21 they got the default wording.
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return 'check the vault withdrawal queue is short enough to exit';
   if (c.includes('staking') || c.includes('restak')) return 'check the stake can be unbonded and withdrawn';
-  if (c.includes('bridge') || c.includes('cross chain')) return 'check the funds can be bridged back';
+  if (c.includes('bridge') || c.includes('cross chain') || c === 'chain') return 'check the funds can be bridged back';
   if (c.includes('rwa')) return 'check the position can be redeemed in one window';
+  // Radar-22: the default "withdrawn in one go" contradicted the plan's
+  // own exit on 22 small rows, the same class radar-21 fixed for the 8
+  // small curator rows — it just wore a different verb in each kind. A
+  // perps row's position is a hedged trade its exit closes first and
+  // then withdraws the margin in two tranches, so "withdrawn in one go"
+  // misnames the action and the tranches (6 rows: 5 Derivatives, 1
+  // Interest Rate Derivatives; Basis Trading rows exit the same way).
+  // A yield vault's exit runs through a withdrawal queue, like a
+  // curator vault's, so the check is the queue, not one transaction
+  // (6 rows: 4 Yield, 2 Yield Aggregator). A lending or CDP position
+  // must repay the borrow in full before the supply is withdrawn, in
+  // two tranches, so the check names the repayment (8 rows: 4 Lending,
+  // 4 CDP). A BTC-pegged asset is redeemed, not withdrawn (1 row:
+  // SUBFROST; Anchor BTC rows redeem the same way). After this the
+  // default fires on no row of this board.
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return 'check the hedged trade can be closed';
+  if (c.includes('yield')) return 'check the vault withdrawal queue is short enough to exit';
+  if ((c.includes('lend') || c.includes('cdp')) && !c.includes('uncollateralized')) return 'check the borrow can be repaid and the supply withdrawn in full';
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) return 'check the BTC-pegged asset can be redeemed in full';
   return 'check the position can be withdrawn in one go';
 }
 
@@ -1146,6 +1165,36 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * capital class and 0 chain names a plan puts a position on that the
  * protocol does not run on. Every step still has 246 distinct wordings;
  * every step stays within 128–396 chars.
+ * Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
+ * rows with 2 or 3 chains, never audited as a sample before — radar-19
+ * audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
+ * chains) plus the whole-board audit re-run: the small-TVL check's
+ * default wording, "check the position can be withdrawn in one go",
+ * contradicted the plan's own exit on 22 small rows — the same defect
+ * radar-21 fixed for the 8 small curator rows, in four more kinds. A
+ * perps row's position is a hedged trade its exit closes first and then
+ * withdraws the margin in two tranches, so the check is now "check the
+ * hedged trade can be closed" (6 rows: 5 Derivatives, 1 Interest Rate
+ * Derivatives). A yield vault's exit runs through a withdrawal queue,
+ * like a curator vault's, so the check is now the queue (6 rows: 4
+ * Yield, 2 Yield Aggregator). A lending or CDP position repays the
+ * borrow in full before the supply is withdrawn in two tranches, so the
+ * check now names the repayment (8 rows: 4 Lending, 4 CDP). A
+ * BTC-pegged asset is redeemed, not withdrawn (1 row: SUBFROST). The
+ * one Chain row's exit bridges the funds back, so its check is now
+ * "check the funds can be bridged back" (Abstract). After this the
+ * default wording fires on no row of this board. The dashboard's model
+ * table broke its own tie silently: CDP and Yield Aggregator both hold
+ * 9 rows, so one of them takes the 10th slot, and the table showed
+ * Yield Aggregator ($73.8M total implied) while leaving out CDP
+ * ($201.8M) — the table now breaks row-count ties by total implied
+ * value, then by name, so the 10th slot goes to CDP and RWA ($335.9M)
+ * sits above Lending ($107.0M) and Derivatives ($235.8M) above Bridge
+ * ($77.4M) among the other tied pairs. The whole-board audit re-run
+ * found 0 mismatches in every gas and capital class and 0 chain names a
+ * plan puts a position on that the protocol does not run on. Every step
+ * still has 246 distinct wordings; every step stays within 128–396
+ * chars.
  * Radar-21 fixes what the radar-21 audit found in a fresh sample (the 49
  * multi-chain rows with 4 or more chains, never audited as a sample
  * before — radar-19 audited the 153 single-chain rows) plus the
