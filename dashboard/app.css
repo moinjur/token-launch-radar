@@ -1,5 +1,9 @@
-/* Token Radar, model radar-3. Warm paper canvas, deep teal accent, amber for the
-   watchlist: one palette, two radii, two families, everything else is spacing. */
+/* Token Radar, model radar-5. Warm paper canvas, deep teal accent, amber for the
+   watchlist: one palette, two radii, two families, everything else is spacing.
+   Radar-5 densifies the tables: rows were ~68px tall, so only five board rows
+   showed at 1440x900, and the category panel scrolled inside a page that
+   already scrolls. The panel now flows in the page, and both tables read
+   at a glance instead of one row per screenful. */
 :root {
   --canvas: #f4efe6;
   --surface: #fffdf8;
@@ -51,6 +55,36 @@ button { cursor: pointer; }
 .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); padding: 0 0 var(--s5); }
 .summary .fact { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: var(--s3) var(--s4); display: grid; gap: 2px; align-content: start; }
 .summary .fact b { font-size: 17px; }
+
+/* The #1 protocol, at a glance: rank, name, why it ranks first, value, gap. */
+.spotlight { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s5); align-items: center; background: var(--ink); color: var(--surface); border-radius: var(--radius-panel); padding: var(--s5) var(--s6); margin-bottom: var(--s5); }
+.spot-rank { display: grid; gap: 2px; text-align: center; }
+.spot-rank span:first-child { font-family: var(--font-num); font-size: 44px; font-weight: 700; color: #e8a33d; line-height: 1; }
+.spot-rank .sub { color: #b9c4c9; }
+.spot-main { display: grid; gap: var(--s1); min-width: 0; }
+.spot-name { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; }
+.spot-why { font-size: 14px; color: #d7dee0; }
+.spot-main .sub { color: #b9c4c9; }
+.spot-value { display: grid; gap: 2px; text-align: right; }
+.spot-value span:first-child { color: #b9c4c9; font-size: 12px; }
+.spot-value b { font-family: var(--font-num); font-size: 26px; font-weight: 700; color: #e8a33d; white-space: nowrap; }
+.spot-value .sub { color: #b9c4c9; }
+
+/* Categories at a glance: one comparable row per category; a row filters the board.
+   All ten rows flow in the page — no inner scroll inside a scrolling page. */
+.cat-panel { margin-bottom: var(--s5); padding: var(--s5); display: grid; gap: var(--s3); }
+.cat-panel .table-wrap { max-height: none; overflow: visible; }
+.cat-panel th, .cat-panel td { padding: var(--s2) var(--s3); }
+.cat-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); flex-wrap: wrap; }
+.cat-panel tbody tr { cursor: pointer; }
+.cat-panel tbody tr:hover { background: var(--surface-2); }
+
+/* The week's steadiness, on every board row, beside its 7d change. */
+.risk { font-size: 11px; font-weight: 600; margin-right: 6px; white-space: nowrap; }
+.risk-steady { color: var(--accent); }
+.risk-watch { color: var(--amber); }
+.risk-volatile { color: var(--negative); }
+.risk-unknown { color: var(--muted); }
 .top5 article { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); padding: var(--s3) var(--s4); cursor: pointer; }
 .top5 article:hover { border-color: var(--accent); }
 .top5 .rank { font-family: var(--font-num); font-size: 12px; color: var(--amber); font-weight: 700; }
@@ -62,7 +96,7 @@ button { cursor: pointer; }
 .field { display: grid; gap: var(--s1); }
 .field label { color: var(--muted); font-size: 12px; }
 .field input, .field select { min-height: 36px; padding: 0 var(--s3); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); min-width: 160px; }
-.field input { min-width: 240px; }
+.field input { min-width: 280px; }
 .check { display: flex; align-items: center; gap: var(--s2); min-height: 36px; color: var(--muted); font-size: 13px; }
 .tabs { display: flex; gap: var(--s1); padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
 .tabs button { min-height: 30px; padding: 0 var(--s3); border: 0; border-radius: 6px; background: transparent; color: var(--muted); }
@@ -71,8 +105,8 @@ button { cursor: pointer; }
 
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); overflow: hidden; }
 .table-wrap { overflow-x: auto; max-height: 720px; overflow-y: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { padding: var(--s3); border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 th { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .rank-cell.top1 { color: var(--amber); font-weight: 700; }
@@ -88,7 +122,7 @@ tbody tr[data-selected="true"] { background: var(--accent-soft); }
 .sub { color: var(--muted); font-size: 12px; }
 .pos { color: var(--accent); }
 .neg { color: var(--negative); }
-.bar { width: 110px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.bar { width: 96px; height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); }
 .implied { display: flex; align-items: center; gap: var(--s2); }
 .badge { display: inline-block; padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; }
@@ -132,6 +166,8 @@ tbody tr[data-selected="true"] { background: var(--accent-soft); }
   .facts { border-left: 0; border-top: 1px solid var(--border); padding-left: 0; padding-top: var(--s4); }
   .top5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .spotlight { grid-template-columns: 1fr; gap: var(--s3); padding: var(--s4); }
+  .spot-value { text-align: left; }
   .field input { min-width: 0; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-3. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-5. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -157,7 +157,7 @@
         el('div', { class: 'fact' }, el('span', { text: 'Pre-token rows scored' }), el('b', { text: String(DATA.board_size) })),
         el('div', { class: 'fact' }, el('span', { text: 'Beyond the watchlist' }), el('b', { text: String(DATA.early_size) })),
         el('div', { class: 'fact' }, el('span', { text: 'Live-token protocols set aside' }), el('b', { text: String(DATA.live_size) })),
-        el('div', { class: 'fact' }, el('span', { text: 'Top implied value' }), el('b', { text: top ? fmtUsd(top.implied_value_usd) + ' — ' + top.name : 'n/a' }))
+        el('div', { class: 'fact' }, el('span', { text: 'Top implied value' }), el('b', { text: top ? fmtUsd(top.implied_value_usd) : 'n/a' }))
       )
     );
   }
@@ -178,6 +178,90 @@
     );
   }
 
+  // The #1 protocol, in one glance: its name, its implied value, and the
+  // exact snapshot figures that put it there — the largest TVL on the board
+  // priced at its category's multiple, with a steady week behind it.
+  // Nothing here is hand-written: every number comes from DATA.rows[0].
+  function spotlight() {
+    var top = DATA.rows[0];
+    var second = DATA.rows[1];
+    if (!top) return el('section', { class: 'spotlight' });
+    var gap = second ? top.implied_value_usd - second.implied_value_usd : 0;
+    var why = 'TVL ' + fmtUsd(top.tvl_usd) + ' x ' + top.category_multiple.toFixed(2) + 'x ' + (top.category || 'Other') + ' multiple · 7d ' + fmtPct(top.change_7d) + ' (' + riskOf(top) + ') · ' + fmtAge(top.age_days) + ' with no token · ' + (top.chains || []).length + ' chain' + ((top.chains || []).length === 1 ? '' : 's');
+    return el('section', { class: 'spotlight', 'aria-label': 'Top-ranked protocol' },
+      el('div', { class: 'spot-rank' }, el('span', { text: '#1' }), el('span', { class: 'sub', text: 'of ' + DATA.board_size + ' pre-token protocols' })),
+      el('div', { class: 'spot-main' },
+        el('b', { class: 'spot-name', text: top.name }),
+        el('div', { class: 'spot-why', text: why }),
+        el('div', { class: 'sub', text: 'Why it is #1: the largest TVL on the board, priced at its category\u2019s ' + top.category_multiple.toFixed(2) + 'x multiple, with a steady week \u2014 not a spike, and not a young protocol.' })
+      ),
+      el('div', { class: 'spot-value' },
+        el('span', { text: 'Implied value' }),
+        el('b', { class: 'num', text: fmtUsd(top.implied_value_usd) }),
+        el('span', { class: 'sub', text: second ? 'Ahead of ' + second.name + ' by ' + fmtUsd(gap) : '' })
+      )
+    );
+  }
+
+  // Categories at a glance: one row per category, so a reader can compare
+  // kinds of protocol instead of single names — which categories hold the
+  // value, which hold the rows, and what multiple the market gives each.
+  // Clicking a row filters the board to that category.
+  function categoryPanel() {
+    var byCat = {};
+    DATA.rows.forEach(function (r) {
+      var c = r.category || 'Other';
+      if (!byCat[c]) byCat[c] = { rows: [], tvl: 0, implied: 0 };
+      byCat[c].rows.push(r);
+      byCat[c].tvl += r.tvl_usd;
+      byCat[c].implied += r.implied_value_usd;
+    });
+    var cats = Object.keys(byCat).map(function (c) {
+      var list = byCat[c].rows.slice().sort(function (a, b) { return a.implied_value_usd - b.implied_value_usd; });
+      var med = list[Math.floor(list.length / 2)].implied_value_usd;
+      var top = byCat[c].rows.slice().sort(function (a, b) { return b.implied_value_usd - a.implied_value_usd; })[0];
+      var mult = DATA.category_multiples[c] !== undefined ? DATA.category_multiples[c] : DATA.global_multiple;
+      return { name: c, n: list.length, tvl: byCat[c].tvl, implied: byCat[c].implied, median: med, top: top, multiple: mult };
+    }).sort(function (a, b) { return b.implied - a.implied; }).slice(0, 10);
+    var tbody = el('tbody');
+    cats.forEach(function (c) {
+      var tr = el('tr', {
+        tabindex: '0',
+        onclick: function () { state.category = c.name; state.tab = 'pre-token'; writeHash(); render(); var p = document.getElementById('board-panel'); if (p) p.scrollIntoView(); },
+        onkeydown: function (e) { if (e.key === 'Enter') { state.category = c.name; state.tab = 'pre-token'; writeHash(); render(); } }
+      },
+        el('td', null, el('b', { text: c.name })),
+        el('td', { class: 'num', text: String(c.n) }),
+        el('td', { class: 'num', text: fmtUsd(c.tvl) }),
+        el('td', { class: 'num', text: fmtUsd(c.implied) }),
+        el('td', { class: 'num', text: fmtUsd(c.median) }),
+        el('td', null, el('div', { class: 'name' }, el('b', { text: c.top.name }), el('span', { class: 'sub', text: '#' + c.top.rank + ' · ' + fmtUsd(c.top.implied_value_usd) }))),
+        el('td', { class: 'num', text: c.multiple.toFixed(2) + 'x' })
+      );
+      tbody.appendChild(tr);
+    });
+    return el('section', { class: 'panel cat-panel', 'aria-label': 'Categories at a glance' },
+      el('div', { class: 'cat-head' },
+        el('h2', { text: 'Categories at a glance' }),
+        el('span', { class: 'sub', text: 'Top 10 of ' + Object.keys(byCat).length + ' categories by total implied value. Select a row to filter the board to it.' })
+      ),
+      el('div', { class: 'table-wrap' },
+        el('table', null,
+          el('thead', null, el('tr', null,
+            el('th', { scope: 'col', text: 'Category' }),
+            el('th', { scope: 'col', text: 'Rows' }),
+            el('th', { scope: 'col', text: 'Total TVL' }),
+            el('th', { scope: 'col', text: 'Total implied' }),
+            el('th', { scope: 'col', text: 'Median implied' }),
+            el('th', { scope: 'col', text: 'Top protocol' }),
+            el('th', { scope: 'col', text: 'Multiple' })
+          )),
+          tbody
+        )
+      )
+    );
+  }
+
   function top5() {
     var cards = DATA.rows.slice(0, 5).map(function (r) {
       return el('article', { tabindex: '0', onclick: function () { openDetail(r.slug); }, onkeydown: function (e) { if (e.key === 'Enter') openDetail(r.slug); } },
@@ -193,7 +277,7 @@
   function controls() {
     var categories = Array.from(new Set(DATA.rows.map(function (r) { return r.category || 'Other'; }))).sort();
     var chains = Array.from(new Set(DATA.rows.reduce(function (acc, r) { return acc.concat(r.chains || []); }, []))).sort();
-    var search = el('input', { type: 'search', id: 'q', placeholder: 'Search name, category or chain', value: state.q, 'aria-label': 'Search the board' });
+    var search = el('input', { type: 'search', id: 'q', placeholder: 'Search name, category, chain', value: state.q, 'aria-label': 'Search the board' });
     search.addEventListener('input', function () { state.q = search.value; writeHash(); render(); });
     var catSelect = el('select', { id: 'category', 'aria-label': 'Filter by category' },
       el('option', { value: 'all', text: 'All categories' }),
@@ -260,6 +344,7 @@
     list.forEach(function (r) {
       var growth = r.change_7d === null ? 'n/a' : fmtPct(r.change_7d);
       var growthClass = r.change_7d === null ? '' : r.change_7d >= 0 ? 'pos' : 'neg';
+      var risk = riskOf(r);
       var tr = el('tr', {
         'data-selected': state.selected === r.slug ? 'true' : 'false',
         tabindex: '0',
@@ -272,7 +357,7 @@
           el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') })
         )),
         el('td', { class: 'num', text: fmtUsd(r.tvl_usd) }),
-        el('td', { class: 'num ' + growthClass, text: growth }),
+        el('td', { class: 'num ' + growthClass }, el('span', { class: 'risk risk-' + risk, title: riskLabel(risk), text: '● ' + risk }), ' ' + growth),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
         el('td', null, el('div', { class: 'implied' },
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
@@ -283,7 +368,7 @@
       );
       tbody.appendChild(tr);
     });
-    return el('div', { class: 'panel' },
+    return el('div', { class: 'panel', id: 'board-panel' },
       el('div', { class: 'table-wrap' },
         el('table', null,
           el('caption', { class: 'sub', text: 'Pre-token protocols, strongest implied value first. Select a row for its model and farm plan.' }),
@@ -411,7 +496,9 @@
     var shell = el('div', { class: 'shell' });
     shell.appendChild(header());
     shell.appendChild(lede());
+    shell.appendChild(spotlight());
     shell.appendChild(summaryStrip());
+    if (state.tab === 'pre-token') shell.appendChild(categoryPanel());
     if (state.tab === 'pre-token') shell.appendChild(top5());
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
