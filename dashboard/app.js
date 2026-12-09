@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-19. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-20. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -628,6 +628,9 @@
         'implied = round( tvl_usd x category_multiple x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') x (1 + min(chains - 1, ' + m.breadth_max_chains + ') x ' + m.breadth_per_chain + ') x (1 - ' + m.stability_max + ' x clamp((|clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ')| - ' + m.stability_threshold + ') / ' + m.stability_span + ', 0, 1)) )'
       ),
       el('p', { class: 'sub', text: 'Category multiple: the median market-cap / TVL of the live-token protocols in this snapshot in the same category, shrunk toward the global median ' + DATA.global_multiple.toFixed(2) + 'x with weight n / (n + ' + m.shrink_prior + '), clamped to [' + m.multiple_floor + ', ' + m.multiple_cap + ']. A category with no live peer uses the global median. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Stability: a seven-day swing past ' + m.stability_threshold + '% discounts the value by up to ' + Math.round(m.stability_max * 100) + '%, because one wild week cannot vouch for the TVL base — in this snapshot 7 of 246 rows are discounted, the largest a one-week move of over 4,000%. "Records no token" is what the snapshot says — it is not proof a token does not exist.' }),
+      // The table lists ten of the 37 categories but nothing said so: a
+      // reader could take it for the whole board. It is the top 10 by rows.
+      el('p', { class: 'sub', text: 'Top 10 categories by rows on the board.' }),
       el('div', { class: 'table-wrap' },
         el('table', { class: 'mult-table' },
           el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Category' }), el('th', { scope: 'col', text: 'Rows on board' }), el('th', { scope: 'col', text: 'Multiple' }))),
