@@ -5,10 +5,11 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-5**. Built locally;
+shows a farm plan for each one. Model version **radar-6**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; radar-5 needs a new commit, a fresh check and a fresh transcript
-bundle before it can be submitted.
+`1bdcc0ec`; the latest pushed commit is radar-5 `447d60cf`, and radar-6 needs
+a new commit, a fresh check and a fresh transcript bundle before it can be
+submitted.
 
 ## What it is
 
@@ -18,7 +19,7 @@ bundle before it can be submitted.
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 44,507 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 46,822 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
@@ -33,11 +34,17 @@ bundle before it can be submitted.
   in the page), a corrected spotlight line (0.67x is the top protocol's own
   category multiple, not the highest of any category), a search box that
   shows its whole placeholder, and farm plans for the categories radar-4
-  left generic.
+  left generic. New in radar-6: the board fits at 820px wide without a
+  horizontal scroll (the category-multiple column and the value bar drop
+  out at narrow widths — the multiple is in the detail view and the
+  category panel, the bar is decoration beside a number), and the Live
+  token tab finally answers the same search, category, chain, steadiness
+  and TVL filters as the board instead of ignoring them while the controls
+  claimed a filter was on.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-5 — formula unchanged from radar-3)
+## The value model (radar-6 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -62,7 +69,7 @@ implied = round( tvl_usd x category_multiple
   In this snapshot 7 of 246 rows are discounted — the largest a one-week
   move of over 4,000% (Shift DeFi, +4,448%). The top 10 are unaffected:
   none of them moved more than 30% in the week.
-- Formula left alone in radar-4 and radar-5: the audit found no snapshot-derived flaw.
+- Formula left alone in radar-4, radar-5 and radar-6: the audit found no snapshot-derived flaw.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
   is explained by the documented multipliers — the low end is Liquid
   Staking (0.0993x multiple, maturity 0.72–0.85, growth about 0.91), the
@@ -103,6 +110,21 @@ $1 a transaction). Across the board, step 6 has 17 distinct wordings,
 step 7 has 6, and step 3 has 194 — the plans are no longer one template
 with the name swapped.
 
+Radar-6 fixes three farm-plan defects the radar-6 audit found in a fresh
+sample (rows 1–20 plus a seeded random 20): the second position's gas was
+priced at the first chain's gas (a second vault on Ethereum cost $4, one on
+Ink cost $12 — both wrong, now the second chain's own gas); prediction and
+staking rows had no second position of their own (28 staking rows fell back
+to "a different part of" the protocol — now a second, separate stake in the
+chain's own asset, and a second market for prediction rows); and the first
+step was one identical sentence on all 246 rows (it now names the plan's
+own capital). Farm, Liquidity Manager, Anchor BTC / Decentralized BTC and
+CeDeFi rows now get their own weekly action, risk check and exit instead of
+the generic ones, so only 3 rows still use the generic risk check and 3 the
+generic exit (Payments, OTC Marketplace, Crypto Card Issuer). Across the
+board, step 1 now has 8 distinct wordings, step 3 has 242, step 4 has 46,
+step 6 has 25 and step 7 has 17.
+
 Radar-4 makes the plans situation-aware, from the snapshot record alone:
 a wild week (7d swing over 30%, 7 rows) halves the first deposit and waits
 7 days for the TVL to settle within 15% before the second position, and
@@ -141,31 +163,35 @@ still use the generic exit.
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input kit/input/snapshot.json
 ```
 
-Verified 2026-12-09 (radar-5):
+Verified 2026-12-09 (radar-6):
 
 - Two runs write byte-identical `board.json`, `data.js`, `dossier.json`
   (`diff -r out out2` clean, sha256 match), re-verified after the final
   screenshot regeneration.
 - Gate-style checks pass: 246 rows, ranks exactly 1..246, implied values
   non-increasing with rank and all distinct, all 40 watchlist slugs
-  covered, every row 8 farm steps of 137–315 chars (no step under 20 or
+  covered, every row 8 farm steps of 137–338 chars (no step under 20 or
   over 600), implied values positive integers ≤ $100T, board under 8 MiB.
 - Dashboard recomputation matches `board.json` for **all 246 rows**
-  (0 mismatches, verified independently from `data.js` with the radar-5
+  (0 mismatches, verified independently from `data.js` with the radar-6
   formula, which is the radar-3 formula).
-- Dashboard source 44,968 bytes (under the 65,536-byte dossier text cap —
+- Dashboard source 46,822 bytes (under the 65,536-byte dossier text cap —
   the dossier shows it whole), no `http://`/`https://` in dashboard source.
-- Screenshots are 1440×900 JPEG (127/157/141 KB, each under the 512 KiB
+- Screenshots are 1440×900 JPEG (137/165/149 KB, each under the 512 KiB
   cap), rendered with headless Chromium, zero page errors; dossier is
-  663,000 bytes (under the 1.5 MiB cap). The filtered screenshot was
+  662,860 bytes (under the 1.5 MiB cap). The filtered screenshot was
   re-taken scrolled to the board: it shows the 7 volatile rows, not the
-  page header.
-- Kit check against the radar-5 files (existing radar-2/radar-3 bundle,
-  this session not yet bundled): 14 passed, 0 failed, 7 skipped,
-  5 deferred to submission; transcript reproduces 30.9% (560/1812 lines,
-  ≥30% required) — above the bar but only just, so re-bundle with this
-  session included before submitting. Note: this kit copy is level 171
-  and the site is at level 173; re-download the kit before submitting.
+  page header. The 820px board was re-rendered after the radar-6 fix: no
+  horizontal overflow, all seven columns visible including the List badge.
+  The Live tab was verified with fresh pages: Risk Curators filters it to
+  0, `q=Rain` to 1, Dexs to 2, no filter to 24, with no page errors.
+- Kit check against the radar-6 files (existing radar-2/radar-3 bundle,
+  this session not yet bundled): 13 passed, 1 failed, 7 skipped,
+  5 deferred to submission; transcript reproduces 29.6% (564/1904 lines,
+  ≥30% required) — below the bar with the old bundle, so re-bundle with
+  this session included before submitting; the radar-5 re-bundle reached
+  47.3%, and this session's lines should restore a similar margin.
+  Note: this kit copy is level 173.
 
 ## What still needs the user to submit (NOT done here)
 
@@ -179,9 +205,10 @@ Verified 2026-12-09 (radar-5):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-4 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-6 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
-   submitted candidate is still the radar-3 commit `1bdcc0ec`.
+   submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
+   latest pushed commit is radar-5 `447d60cf`.
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
    win nothing; this entry's edge is a snapshot-derived category
