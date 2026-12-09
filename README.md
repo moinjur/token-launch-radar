@@ -5,8 +5,10 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-3**. Built locally;
-**not submitted**.
+shows a farm plan for each one. Model version **radar-5**. Built locally;
+**not submitted** — the submitted candidate is still the radar-3 commit
+`1bdcc0ec`; radar-5 needs a new commit, a fresh check and a fresh transcript
+bundle before it can be submitted.
 
 ## What it is
 
@@ -16,16 +18,26 @@ shows a farm plan for each one. Model version **radar-3**. Built locally;
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 37,366 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 44,507 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
   breakdown, and a summary strip (total TVL, watchlist TVL, median implied
-  value, largest category).
+  value, largest category). New in radar-4: a #1 spotlight that names the
+  top protocol and the exact figures that put it there, a "Categories at a
+  glance" panel (top 10 categories by total implied value, click a row to
+  filter the board to it), and a steadiness dot on every board row beside
+  its 7d change. New in radar-5: denser tables (board and category rows
+  were ~68px tall, so only five board rows showed at 1440x900, and the
+  category panel scrolled inside a page that already scrolls — it now flows
+  in the page), a corrected spotlight line (0.67x is the top protocol's own
+  category multiple, not the highest of any category), a search box that
+  shows its whole placeholder, and farm plans for the categories radar-4
+  left generic.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-3)
+## The value model (radar-5 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -50,6 +62,19 @@ implied = round( tvl_usd x category_multiple
   In this snapshot 7 of 246 rows are discounted — the largest a one-week
   move of over 4,000% (Shift DeFi, +4,448%). The top 10 are unaffected:
   none of them moved more than 30% in the week.
+- Formula left alone in radar-4 and radar-5: the audit found no snapshot-derived flaw.
+  Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
+  is explained by the documented multipliers — the low end is Liquid
+  Staking (0.0993x multiple, maturity 0.72–0.85, growth about 0.91), the
+  high end Derivatives (0.764x, maturity about 1.0, breadth 1.08). The
+  largest growth multiplier is August Digital at 1.468 (+78% week), yet it
+  ranks only #54, held back by its stability discount (0.9315) and young
+  age (73 days). Shift DeFi's +4,448% week is clamped to +100% and then
+  discounted, so it ranks #74 on $47.6M of TVL. Only 2 rows lack a 7-day
+  change and 12 lack a listing date, both using the documented defaults.
+  The top 10's concentration in Risk Curators (7 of 10) is the snapshot's
+  own pricing — live Risk Curator peers trade at 0.67x TVL against a 0.20x
+  global median — a market fact, not a hand-written list.
 - "Records no token" is what the snapshot says; it is not proof a token
   does not exist. Live-token protocols are set aside in their own tab with
   their market caps, and their ratios are what price the categories.
@@ -78,6 +103,23 @@ $1 a transaction). Across the board, step 6 has 17 distinct wordings,
 step 7 has 6, and step 3 has 194 — the plans are no longer one template
 with the name swapped.
 
+Radar-4 makes the plans situation-aware, from the snapshot record alone:
+a wild week (7d swing over 30%, 7 rows) halves the first deposit and waits
+7 days for the TVL to settle within 15% before the second position, and
+skips a week's qualifying action while the swing lasts; a protocol that
+has run over 4 years with no token (8 rows) caps total exposure and treats
+a launch as low-probability instead of chasing it; a sub-$10M TVL (59
+rows) warns the position may not unwind in one trade before adding more;
+a missing listing date (12 rows) or missing 7-day change (2 rows) says so
+instead of assuming a long, steady history. The exit now has its own
+branch for staking (unbonding wait first), yield vaults (withdrawal fee
+and queue), stablecoins / CDP (repay, then redeem while the peg holds),
+RWA (redemption window and backing attestation), prediction markets (wait
+for settlement) and chains (bridge back and check the receipt); the risk
+check adds RWA, prediction and chain branches too. Across the board, step
+6 now has 20 distinct wordings and step 7 has 12, and only 17 of 246 rows
+still use the generic exit.
+
 ## Top 10 (snapshot 2026-11-14)
 
 | # | Protocol | Implied value |
@@ -99,35 +141,47 @@ with the name swapped.
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input kit/input/snapshot.json
 ```
 
-Verified 2026-12-09 (radar-3):
+Verified 2026-12-09 (radar-5):
 
 - Two runs write byte-identical `board.json`, `data.js`, `dossier.json`
   (`diff -r out out2` clean, sha256 match), re-verified after the final
   screenshot regeneration.
 - Gate-style checks pass: 246 rows, ranks exactly 1..246, implied values
   non-increasing with rank and all distinct, all 40 watchlist slugs
-  covered, every row 8 farm steps of 137–270 chars, implied values
-  positive integers ≤ $100T, board under 8 MiB.
+  covered, every row 8 farm steps of 137–315 chars (no step under 20 or
+  over 600), implied values positive integers ≤ $100T, board under 8 MiB.
 - Dashboard recomputation matches `board.json` for **all 246 rows**
-  (0 mismatches, verified independently from `data.js` with the radar-3
-  formula including the stability multiplier).
-- Dashboard source 37,366 bytes (under the 65,536-byte dossier text cap —
+  (0 mismatches, verified independently from `data.js` with the radar-5
+  formula, which is the radar-3 formula).
+- Dashboard source 44,968 bytes (under the 65,536-byte dossier text cap —
   the dossier shows it whole), no `http://`/`https://` in dashboard source.
-- Screenshots are 1440×900 JPEG (127/159/126 KB, each under the 512 KiB
+- Screenshots are 1440×900 JPEG (127/157/141 KB, each under the 512 KiB
   cap), rendered with headless Chromium, zero page errors; dossier is
-  588,022 bytes (under the 1.5 MiB cap).
+  663,000 bytes (under the 1.5 MiB cap). The filtered screenshot was
+  re-taken scrolled to the board: it shows the 7 volatile rows, not the
+  page header.
+- Kit check against the radar-5 files (existing radar-2/radar-3 bundle,
+  this session not yet bundled): 14 passed, 0 failed, 7 skipped,
+  5 deferred to submission; transcript reproduces 30.9% (560/1812 lines,
+  ≥30% required) — above the bar but only just, so re-bundle with this
+  session included before submitting. Note: this kit copy is level 171
+  and the site is at level 173; re-download the kit before submitting.
 
 ## What still needs the user to submit (NOT done here)
 
 1. A GitHub account and a public repository created after the competition
    opened (2026-11-14), with these files at its root plus an
-   OSI-approved license, at one commit. (jay has a GitHub account.)
+   OSI-approved license, at one commit. (jay has a GitHub account;
+   the radar-3 repo is up at `moinjur/token-launch-radar`.)
 2. A Solana wallet to sign in to make.fun and sign the entry — the
-   $1,325 USDC prize is escrowed on Solana. jay has **no Solana wallet
-   yet**; one must be created and linked.
+   $1,325 USDC prize is escrowed on Solana. The wallet has been created
+   and linked to the make.fun account; the submission form is filled in
+   and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC).
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-4 needs
+   a new commit, a fresh check and a fresh transcript bundle first: the
+   submitted candidate is still the radar-3 commit `1bdcc0ec`.
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
    win nothing; this entry's edge is a snapshot-derived category
