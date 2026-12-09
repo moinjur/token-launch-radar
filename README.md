@@ -5,9 +5,9 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-6**. Built locally;
+shows a farm plan for each one. Model version **radar-7**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-5 `447d60cf`, and radar-6 needs
+`1bdcc0ec`; the latest pushed commit is radar-6 `10b89379`, and radar-7 needs
 a new commit, a fresh check and a fresh transcript bundle before it can be
 submitted.
 
@@ -19,7 +19,7 @@ submitted.
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 46,822 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 48,214 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
@@ -40,11 +40,17 @@ submitted.
   category panel, the bar is decoration beside a number), and the Live
   token tab finally answers the same search, category, chain, steadiness
   and TVL filters as the board instead of ignoring them while the controls
-  claimed a filter was on.
+  claimed a filter was on. New in radar-7: sorting by name starts A→Z
+  instead of Z→A; the TVL floor and the sort survive a reload because they
+  are in the link hash, like the other filters; and on the Live token tab
+  the Watchlist-only box is disabled (a live-token protocol is never on
+  the watchlist, so ticking it used to do nothing visible) and the
+  steadiness counts describe the 24 live rows instead of the 246 board
+  rows.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-6 — formula unchanged from radar-3)
+## The value model (radar-7 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -69,7 +75,7 @@ implied = round( tvl_usd x category_multiple
   In this snapshot 7 of 246 rows are discounted — the largest a one-week
   move of over 4,000% (Shift DeFi, +4,448%). The top 10 are unaffected:
   none of them moved more than 30% in the week.
-- Formula left alone in radar-4, radar-5 and radar-6: the audit found no snapshot-derived flaw.
+- Formula left alone in radar-4, radar-5, radar-6 and radar-7: the audit found no snapshot-derived flaw.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
   is explained by the documented multipliers — the low end is Liquid
   Staking (0.0993x multiple, maturity 0.72–0.85, growth about 0.91), the
@@ -125,6 +131,24 @@ generic exit (Payments, OTC Marketplace, Crypto Card Issuer). Across the
 board, step 1 now has 8 distinct wordings, step 3 has 242, step 4 has 46,
 step 6 has 25 and step 7 has 17.
 
+Radar-7 finishes the farm-plan job on a fresh sample (ranks 21–60, never
+audited before): the 15 rows that still fell back to the generic first
+action — Farm, Liquidity Manager, Anchor BTC / Decentralized BTC, CeDeFi —
+now get their own (a highest-TVL farm, a managed pool, a BTC-pegged mint,
+a yield account), and the last three rows with no branch anywhere —
+Payments (Lightning Network: open a payment channel), OTC Marketplace
+(place an OTC order) and Crypto Card Issuer (load the card) — get their
+own action, weekly action, second position, risk check and exit, so **no
+row falls through to the generic plan at any step** (generic action 15→0,
+weekly 3→0, risk 3→0, exit 3→0, second position 5→0). The first step now
+names the chain the wallet is for, and the closing log records the one
+number each kind of protocol lives or dies by (funding on a perp, the
+redemption window on an RWA, the unbonding date on a stake, the channel
+balance on a payment channel), so step 1 has 77 distinct wordings (was 8)
+and step 8 has 21 (was 4). Across the board, step 2 has 244 distinct
+wordings, step 3 has 242, step 4 has 48, step 6 has 27 and step 7 has 19;
+every step stays within 131–338 chars.
+
 Radar-4 makes the plans situation-aware, from the snapshot record alone:
 a wild week (7d swing over 30%, 7 rows) halves the first deposit and waits
 7 days for the TVL to settle within 15% before the second position, and
@@ -163,34 +187,39 @@ still use the generic exit.
 mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input kit/input/snapshot.json
 ```
 
-Verified 2026-12-09 (radar-6):
+Verified 2026-12-09 (radar-7):
 
 - Two runs write byte-identical `board.json`, `data.js`, `dossier.json`
   (`diff -r out out2` clean, sha256 match), re-verified after the final
-  screenshot regeneration.
+  screenshot regeneration (board.json
+  `5ca35ec29bfcd23f3a53e1c5ac695fd5d9b8bd91dccc2deccef142de7b5e219e`).
 - Gate-style checks pass: 246 rows, ranks exactly 1..246, implied values
   non-increasing with rank and all distinct, all 40 watchlist slugs
-  covered, every row 8 farm steps of 137–338 chars (no step under 20 or
+  covered, every row 8 farm steps of 131–338 chars (no step under 20 or
   over 600), implied values positive integers ≤ $100T, board under 8 MiB.
 - Dashboard recomputation matches `board.json` for **all 246 rows**
-  (0 mismatches, verified independently from `data.js` with the radar-6
+  (0 mismatches, verified independently from `data.js` with the radar-7
   formula, which is the radar-3 formula).
-- Dashboard source 46,822 bytes (under the 65,536-byte dossier text cap —
+- Dashboard source 48,214 bytes (under the 65,536-byte dossier text cap —
   the dossier shows it whole), no `http://`/`https://` in dashboard source.
-- Screenshots are 1440×900 JPEG (137/165/149 KB, each under the 512 KiB
+- Screenshots are 1440×900 JPEG (137/170/149 KB, each under the 512 KiB
   cap), rendered with headless Chromium, zero page errors; dossier is
-  662,860 bytes (under the 1.5 MiB cap). The filtered screenshot was
+  672,363 bytes (under the 1.5 MiB cap). The filtered screenshot was
   re-taken scrolled to the board: it shows the 7 volatile rows, not the
   page header. The 820px board was re-rendered after the radar-6 fix: no
   horizontal overflow, all seven columns visible including the List badge.
   The Live tab was verified with fresh pages: Risk Curators filters it to
   0, `q=Rain` to 1, Dexs to 2, no filter to 24, with no page errors.
-- Kit check against the radar-6 files (existing radar-2/radar-3 bundle,
-  this session not yet bundled): 13 passed, 1 failed, 7 skipped,
-  5 deferred to submission; transcript reproduces 29.6% (564/1904 lines,
-  ≥30% required) — below the bar with the old bundle, so re-bundle with
-  this session included before submitting; the radar-5 re-bundle reached
-  47.3%, and this session's lines should restore a similar margin.
+  Radar-7's dashboard fixes were verified the same way: name sort starts
+  A→Z (first row "3F"), a TVL floor of $100M plus a name sort survives a
+  reload through the hash (36 rows shown, select restored), and on the
+  Live tab the Watchlist-only box is disabled and the steadiness counts
+  read Steady 22 / Watch 1 / Volatile 1 / Unknown 0 for the 24 live rows.
+- Kit check against the radar-7 files (existing radar-5 bundle, this
+  session not yet bundled): 14 passed, 0 failed, 7 skipped,
+  5 deferred to submission; transcript reproduces 42.3% (842/1989 lines,
+  ≥30% required) — above the bar even with the old bundle, and re-bundling
+  with this session included should widen the margin further.
   Note: this kit copy is level 173.
 
 ## What still needs the user to submit (NOT done here)
@@ -205,10 +234,10 @@ Verified 2026-12-09 (radar-6):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-6 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-7 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-5 `447d60cf`.
+   latest pushed commit is radar-6 `10b89379`.
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
    win nothing; this entry's edge is a snapshot-derived category
