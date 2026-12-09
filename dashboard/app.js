@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-21. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-22. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -606,8 +606,12 @@
   function modelPanel() {
     var m = DATA.model;
     var counts = {};
-    DATA.rows.forEach(function (r) { var c = r.category || 'Other'; counts[c] = (counts[c] || 0) + 1; });
-    var cats = Object.keys(DATA.category_multiples).sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0); }).slice(0, 10);
+    var totals = {};
+    DATA.rows.forEach(function (r) { var c = r.category || 'Other'; counts[c] = (counts[c] || 0) + 1; totals[c] = (totals[c] || 0) + (r.implied_value_usd || 0); });
+    // Top 10 by rows, ties broken by total implied value, then by name:
+    // before radar-22 the sort had no tie-break, so the 10th slot went
+    // to Yield Aggregator ($73.8M) over CDP ($201.8M) on map order alone.
+    var cats = Object.keys(DATA.category_multiples).sort(function (a, b) { return ((counts[b] || 0) - (counts[a] || 0)) || ((totals[b] || 0) - (totals[a] || 0)) || (a < b ? -1 : a > b ? 1 : 0); }).slice(0, 10);
     var tbody = el('tbody');
     cats.forEach(function (c) {
       tbody.appendChild(el('tr', null,
