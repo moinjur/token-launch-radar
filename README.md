@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-19**. Built locally;
+shows a farm plan for each one. Model version **radar-20**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-18
-`7436a031c9bcbe0a8da3fcbb3d6b98268e8fe77f` (all 8 files including
+`1bdcc0ec`; the latest pushed commit is radar-19
+`34bd9addb58c71220e1705285ac87dd2be7404a1` (all 8 files including
 README.md), and
-radar-19 needs a new commit, a fresh check and a fresh transcript bundle
+radar-20 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -107,11 +107,13 @@ before it can be submitted.
   while the model gives 0.9714 — and the 5 Chain rows' first action and
   second position now name the chain itself ("Bridge $50 of USDC to
   Abstract", "a second native app on BSquared") instead of "{name}'s
-  chain".
+  chain". New in radar-20: no new layout — the model panel's multiple
+  table lists 10 of 37 categories but nothing said so; it now reads
+  "Top 10 categories by rows on the board."
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-19 — formula unchanged from radar-3)
+## The value model (radar-20 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -138,8 +140,8 @@ implied = round( tvl_usd x category_multiple
   none of them moved more than 30% in the week.
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
-  radar-16, radar-17, radar-18 and radar-19: the audit found no snapshot-derived flaw.
-  Re-checked for radar-19: implied / TVL still runs 0.065 to 0.817, August
+  radar-16, radar-17, radar-18, radar-19 and radar-20: the audit found no snapshot-derived flaw.
+  Re-checked for radar-20: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -401,6 +403,33 @@ not run on (the 13 single-chain step-3 flags were the chain literally
 named Mint, the substring Canto inside Canton, and Bifrost inside
 Bifrost Network). Every step still has 246 distinct wordings; every step
 stays within 131–396 chars.
+
+Radar-20 fixes what the radar-20 audit found in a fresh sample (the
+singleton categories, never audited as a sample before) plus the
+whole-board audit re-run: "dex" was matched as a substring, so the one
+Indexes row (Set Protocol) got the DEX plan in every helper — provide
+liquidity in a narrow range, swap, fee APR, remove liquidity — instead
+of the index plan that already existed further down each helper ("Buy
+$50 of the index and hold the index token"). Every `includes('dex')`
+is now the word-boundary test `/\bdex/`, which matches "Dexs" and
+"Leveraged Farming" but not "Indexes", and the log helper gains the
+index branch it never had (an index row logged fee APR). The same
+sample found two more category-level mismatches: the one Collateral
+Markets row (Symbiotic) got the lending plan (supply, borrow 40%
+against it, health factor), but a collateral market has no borrow
+function — it deposits collateral to secure networks, and its risk is
+an operator being slashed — so it now gets its own action, weekly
+action, second position, risk check, exit, hold watch and log; and
+the one CDP Manager row (Defi Saver Asset Management) was told to
+"supply USDC to Defi Saver", but a CDP manager is a tool that takes
+no deposits — its action and second position now open the CDP through
+it. The dashboard's model table now says it is the top 10 categories
+by rows on the board. The whole-board audit re-run found 0 mismatches
+in every gas and capital class and 0 chain names a plan puts a
+position on that the protocol does not run on. Every step still has
+246 distinct wordings; every step stays within 128–396 chars (the
+128-char floor is the Chain rows' short first action, not a truncated
+step).
 
 Radar-11 fixes what the radar-11 audit found in a fresh sample (ranks
 144–183, never audited before): all 21 bridge rows said "Bridge $X to
@@ -675,6 +704,14 @@ Verified 2026-12-09 (radar-16):
   the new lines; re-bundling with this session included is required
   before submitting radar-19 (the same step took radar-5 from 30.9% to
   47.3%).
+- Kit check against the radar-20 files (existing radar-5 bundle, this
+  session not yet bundled): 13 passed, 1 failed, 7 skipped,
+  5 deferred to submission. `thinking_reproduces` is 25.5% (803/3140
+  lines, ≥30% required) with that bundle — under the bar, as expected:
+  the bundle holds no radar-6–radar-20 session, so it cannot reproduce
+  the new lines; re-bundling with this session included is required
+  before submitting radar-20 (the same step took radar-5 from 30.9% to
+  47.3%).
   Note: this kit copy is level 173 and the site is now at level 174;
   the kit was not re-downloaded in this round, and the final
   check/bundle should re-download it first. Dashboard source is now
@@ -701,6 +738,22 @@ Verified 2026-12-09 (radar-16):
   (142/167/128 KB, each under the 512 KiB cap), rendered with headless
   Chromium, zero page errors; board.json
   `7fee595db4eade3b37f11827926b0f46c01f0a57ff4d70162386b3686dc40990`.
+  Radar-20's fixes were verified live and from board.json: Set
+  Protocol's 8 steps now buy the index and check it against its
+  benchmark (before, the DEX plan: provide liquidity in a narrow range,
+  swap, fee APR), Symbiotic's 8 steps now deposit collateral to secure
+  networks and watch for slashing (before, the lending plan: borrow
+  40%, health factor), Defi Saver's steps 2 and 3 now open the CDP
+  through it (before, "supply USDC to Defi Saver"), and the model
+  table now reads "Top 10 categories by rows on the board" (checked in
+  the rendered page). The whole-board audit re-run found 0 mismatches
+  in every gas and capital class and 0 chain names a plan puts a
+  position on that the protocol does not run on. Dashboard source is
+  now 64,596 bytes (under the 65,536-byte dossier text cap); dossier
+  is 662,213 bytes (under the 1.5 MiB cap); screenshots are 1440×900
+  JPEG (157/185/141 KB, each under the 512 KiB cap), rendered with
+  headless Chromium, zero page errors; board.json
+  `22c4d33f3629e65c9fbd38d511d737601762f241040d081018051244c198bf30`.
 
 1. A GitHub account and a public repository created after the competition
    opened (2026-11-14), with these files at its root plus an
@@ -712,10 +765,10 @@ Verified 2026-12-09 (radar-16):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-19 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-20 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-18 `7436a031` (all 8 files including
+   latest pushed commit is radar-19 `34bd9addb58c71220e1705285ac87dd2be7404a1` (all 8 files including
    README.md).
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
