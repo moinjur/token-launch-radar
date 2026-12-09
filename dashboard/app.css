@@ -1,9 +1,12 @@
-/* Token Radar, model radar-5. Warm paper canvas, deep teal accent, amber for the
+/* Token Radar, model radar-6. Warm paper canvas, deep teal accent, amber for the
    watchlist: one palette, two radii, two families, everything else is spacing.
    Radar-5 densifies the tables: rows were ~68px tall, so only five board rows
    showed at 1440x900, and the category panel scrolled inside a page that
    already scrolls. The panel now flows in the page, and both tables read
-   at a glance instead of one row per screenful. */
+   at a glance instead of one row per screenful. Radar-6 fits the board at
+   820px: the category multiple is in the detail view and the category panel,
+   and the bar is decoration beside a number, so at narrow widths both go
+   and the table fits without a horizontal scroll. */
 :root {
   --canvas: #f4efe6;
   --surface: #fffdf8;
@@ -169,6 +172,15 @@ tbody tr[data-selected="true"] { background: var(--accent-soft); }
   .spotlight { grid-template-columns: 1fr; gap: var(--s3); padding: var(--s4); }
   .spot-value { text-align: left; }
   .field input { min-width: 0; width: 100%; }
+  /* The board's eight columns do not fit at 820px: the List badge was cut
+     off and the table needed a horizontal scroll. The multiple column and
+     the bar go — the multiple is in the detail view and the category panel,
+     the bar is decoration beside a number — and the table fits. */
+  #board-panel th:nth-child(7), #board-panel td:nth-child(7),
+  .cat-panel th:nth-child(7), .cat-panel td:nth-child(7) { display: none; }
+  #board-panel .bar { display: none; }
+  #board-panel th, #board-panel td { padding: 6px 8px; }
+  #board-panel table { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; }

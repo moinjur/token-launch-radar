@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-5. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-6. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -109,6 +109,23 @@
     var q = state.q.trim().toLowerCase();
     return DATA.rows.filter(function (r) {
       if (state.watchOnly && !r.is_watchlist) return false;
+      if (state.category !== 'all' && (r.category || 'Other') !== state.category) return false;
+      if (state.chain !== 'all' && (r.chains || []).indexOf(state.chain) < 0) return false;
+      if (state.risk !== 'all' && riskOf(r) !== state.risk) return false;
+      if (r.tvl_usd < state.minTvl) return false;
+      if (!q) return true;
+      var hay = [r.name, r.slug, r.category, (r.chains || []).join(' ')].join(' ').toLowerCase();
+      return hay.indexOf(q) >= 0;
+    });
+  }
+  // The live tab answers the same search, category, chain, steadiness and
+  // TVL filters as the board: before radar-6 it ignored them all, so the
+  // controls said "Risk Curators" while the live table showed every
+  // category. Watchlist-only does not apply here — a live-token protocol
+  // records a token, so none of them is on the watchlist.
+  function liveRows() {
+    var q = state.q.trim().toLowerCase();
+    return DATA.live.filter(function (r) {
       if (state.category !== 'all' && (r.category || 'Other') !== state.category) return false;
       if (state.chain !== 'all' && (r.chains || []).indexOf(state.chain) < 0) return false;
       if (state.risk !== 'all' && riskOf(r) !== state.risk) return false;
@@ -315,7 +332,7 @@
       el('div', { class: 'field' }, el('label', { for: 'mintvl', text: 'TVL floor' }), tvlSelect),
       el('label', { class: 'check', for: 'wl' }, wl, ' Watchlist only'),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'tabs' }, pre, live)),
-      el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : DATA.live.length + ' live-token protocols' })
+      el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : liveRows().length + ' live-token protocols' })
     );
   }
 
@@ -328,15 +345,17 @@
     );
   }
 
+  function emptyPanel() {
+    return el('div', { class: 'panel' }, el('div', { class: 'empty' },
+      el('h2', { text: 'No protocol matches that filter' }),
+      el('p', { text: 'Clear the search or pick another category to see the board again.' }),
+      el('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; state.risk = 'all'; state.minTvl = 0; state.watchOnly = false; writeHash(); render(); } })
+    ));
+  }
+
   function boardTable() {
     var list = sortedRows(rows());
-    if (list.length === 0) {
-      return el('div', { class: 'panel' }, el('div', { class: 'empty' },
-        el('h2', { text: 'No protocol matches that filter' }),
-        el('p', { text: 'Clear the search or pick another category to see the board again.' }),
-        el('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; state.chain = 'all'; state.risk = 'all'; state.minTvl = 0; state.watchOnly = false; writeHash(); render(); } })
-      ));
-    }
+    if (list.length === 0) return emptyPanel();
     // Bars are scaled to the board's top value, not the filtered list's, so a
     // bar means the same thing under every filter.
     var max = DATA.rows[0] ? DATA.rows[0].implied_value_usd : 1;
@@ -389,8 +408,10 @@
   }
 
   function liveTable() {
+    var list = liveRows();
+    if (list.length === 0) return emptyPanel();
     var tbody = el('tbody');
-    DATA.live.forEach(function (r) {
+    list.forEach(function (r) {
       tbody.appendChild(el('tr', null,
         el('td', { class: 'num', text: 'live' }),
         el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }), el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') }))),
