@@ -1,4 +1,4 @@
-/* Token Radar, model radar-10. Warm paper canvas, deep teal accent, amber for the
+/* Token Radar, model radar-15. Warm paper canvas, deep teal accent, amber for the
    watchlist: one palette, two radii, two families, everything else is spacing.
    Radar-5 densifies the tables: rows were ~68px tall, so only five board rows
    showed at 1440x900, and the category panel scrolled inside a page that
@@ -17,7 +17,17 @@
    strip instead of sitting below the category panel and the top-5 cards,
    so the ranking itself is on the first screen; and the detail drawer
    gains previous/next rank buttons, so the ranking can be walked without
-   closing it. */
+   closing it. Radar-11 adds no new layout: the drawer used to list every
+   chain a protocol runs on (45 for Steer Protocol), so its chain line is
+   now the first six plus a count of the rest. Radar-13 adds no new
+   layout: the spotlight used to claim #1 held the largest TVL, which
+   Sentora Curator beats by $3.6M — the line now names the TVL rank #1
+   actually holds and the multipliers where it actually beats #2. Radar-14
+   adds no new layout — the Live token tab had no sort buttons at all, so
+   its list ignored the sort state the board carries; its headers are now
+   the same sort buttons as the board's (Protocol, TVL, 7d, Market cap),
+   and a board-only sort key falls back to market cap, the order the tab
+   arrives in. */
 :root {
   --canvas: #f4efe6;
   --surface: #fffdf8;

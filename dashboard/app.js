@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-10. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-15. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -28,6 +28,15 @@
     if (days === null || days === undefined) return 'unknown';
     if (days >= 365) return (days / 365).toFixed(1) + 'y';
     return Math.max(0, Math.round(days)) + 'd';
+  }
+  // A protocol can run on 45 chains: the detail drawer used to list every
+  // one of them, so Steer Protocol opened with six lines of chain names
+  // before the model. Show the first six and count the rest — the board
+  // row already shows two, and the count is the number that matters here.
+  function chainList(chains) {
+    if (!chains || !chains.length) return 'an unnamed chain';
+    if (chains.length <= 6) return chains.join(', ');
+    return chains.slice(0, 6).join(', ') + ' and ' + (chains.length - 6) + ' more chains';
   }
   // The model in one function, mirroring lib/model.ts impliedValue exactly:
   // TVL x category multiple (learned from this snapshot's live tokens) x growth
@@ -96,7 +105,7 @@
       var tvl = Number(params.get('tvl'));
       if ([0, 5e7, 1e8, 5e8, 1e9].indexOf(tvl) >= 0) state.minTvl = tvl;
     }
-    if (params.get('sort') && ['implied', 'name', 'tvl', 'growth', 'age', 'multiple'].indexOf(params.get('sort')) >= 0) {
+    if (params.get('sort') && ['implied', 'rank', 'name', 'tvl', 'growth', 'age', 'multiple', 'mcap'].indexOf(params.get('sort')) >= 0) {
       state.sort = params.get('sort');
       state.dir = params.get('dir') === '1' ? 1 : -1;
     }
@@ -148,17 +157,58 @@
     });
   }
   function sortedRows(list) {
+    // Missing values sort the way the model scores them, not as infinities:
+    // before radar-12 a missing 7d change sorted as -Infinity and a missing
+    // age as Infinity, so sorting by Age put the 12 rows with no listing
+    // date first as "unknown" — the model itself scores a missing change
+    // as 0% and a missing age as 365 days, and the sort now does the same.
     var key = state.sort;
     return list.slice().sort(function (a, b) {
       var av, bv;
       if (key === 'name') { av = a.name.toLowerCase(); bv = b.name.toLowerCase(); }
+      else if (key === 'rank') { av = a.rank; bv = b.rank; }
       else if (key === 'tvl') { av = a.tvl_usd; bv = b.tvl_usd; }
-      else if (key === 'growth') { av = a.change_7d === null ? -Infinity : a.change_7d; bv = b.change_7d === null ? -Infinity : b.change_7d; }
-      else if (key === 'age') { av = a.age_days === null ? Infinity : a.age_days; bv = b.age_days === null ? Infinity : b.age_days; }
+      else if (key === 'growth') { av = a.change_7d === null ? 0 : a.change_7d; bv = b.change_7d === null ? 0 : b.change_7d; }
+      else if (key === 'age') { av = a.age_days === null ? DATA.model.unknown_age_days : a.age_days; bv = b.age_days === null ? DATA.model.unknown_age_days : b.age_days; }
       else if (key === 'multiple') { av = a.category_multiple; bv = b.category_multiple; }
       else { av = a.implied_value_usd; bv = b.implied_value_usd; }
       if (av < bv) return -state.dir;
       if (av > bv) return state.dir;
+      return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+    });
+  }
+
+  // The live tab has no rank or implied value to sort by — its rows already
+  // trade, so they arrive ordered by market cap. Before radar-14 the live
+  // table had no sort buttons at all: its headers were plain text and the
+  // sort state the board carries was ignored there, so a reader who sorted
+  // the board by TVL and switched tabs found the live list unsorted. The
+  // live sort uses the same state.sort / state.dir as the board; a
+  // board-only key (implied, rank, age, multiple) falls back to market
+  // cap, the order the tab arrives in.
+  // The live tab's effective sort, shared by the sort and the headers: a
+  // board-only key (implied, rank, age, multiple) falls back to market cap,
+  // the order the tab arrives in. Before radar-15 this fallback lived only
+  // inside sortedLiveRows, so the headers never knew it: with the default
+  // sort the live list was ordered by market cap descending while no header
+  // showed a mark or carried aria-sort — the sort was invisible and silent.
+  function liveSort() {
+    var key = state.sort, dir = state.dir;
+    if (key !== 'name' && key !== 'tvl' && key !== 'growth' && key !== 'mcap') { key = 'mcap'; dir = -1; }
+    return { key: key, dir: dir };
+  }
+  function sortedLiveRows(list) {
+    var s = liveSort();
+    var key = s.key;
+    var dir = s.dir;
+    return list.slice().sort(function (a, b) {
+      var av, bv;
+      if (key === 'name') { av = a.name.toLowerCase(); bv = b.name.toLowerCase(); }
+      else if (key === 'tvl') { av = a.tvl_usd; bv = b.tvl_usd; }
+      else if (key === 'growth') { av = a.change_7d === null ? 0 : a.change_7d; bv = b.change_7d === null ? 0 : b.change_7d; }
+      else { av = a.mcap_usd === null ? 0 : a.mcap_usd; bv = b.mcap_usd === null ? 0 : b.mcap_usd; }
+      if (av < bv) return -dir;
+      if (av > bv) return dir;
       return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
     });
   }
@@ -217,12 +267,27 @@
     if (!top) return el('section', { class: 'spotlight' });
     var gap = second ? top.implied_value_usd - second.implied_value_usd : 0;
     var why = 'TVL ' + fmtUsd(top.tvl_usd) + ' x ' + top.category_multiple.toFixed(2) + 'x ' + (top.category || 'Other') + ' multiple · 7d ' + fmtPct(top.change_7d) + ' (' + riskOf(top) + ') · ' + fmtAge(top.age_days) + ' with no token · ' + (top.chains || []).length + ' chain' + ((top.chains || []).length === 1 ? '' : 's');
+    // Why #1 is #1, computed — not asserted. Before radar-13 the line said
+    // "the largest TVL on the board", which is false: Sentora Curator's TVL
+    // ($2.76B) is $3.6M larger than Steakhouse's ($2.75B). #1 leads on age
+    // (543 days, maturity 0.886 vs 407 days, 0.839) and breadth (11 chains,
+    // 1.08 vs 4 chains, 1.06), not on TVL — so the line names the TVL rank
+    // it actually holds and the multipliers where it actually beats #2.
+    var tvlRank = DATA.rows.slice().sort(function (a, b) { return b.tvl_usd - a.tvl_usd; }).map(function (r) { return r.slug; }).indexOf(top.slug) + 1;
+    var leads = [];
+    if (second) {
+      if (top.maturity_multiplier > second.maturity_multiplier) leads.push('age (' + fmtAge(top.age_days) + ')');
+      if (top.breadth_multiplier > second.breadth_multiplier) leads.push('breadth (' + (top.chains || []).length + ' chains)');
+      if (top.growth_multiplier > second.growth_multiplier) leads.push('the week');
+      if (top.stability_multiplier > second.stability_multiplier) leads.push('steadiness');
+    }
+    var whySub = 'Why it is #1: the #' + tvlRank + ' TVL on the board, priced at its category\u2019s ' + top.category_multiple.toFixed(2) + 'x multiple' + (leads.length ? ' \u2014 it leads on ' + leads.join(' and ') + ', not on TVL alone.' : '.');
     return el('section', { class: 'spotlight', 'aria-label': 'Top-ranked protocol' },
       el('div', { class: 'spot-rank' }, el('span', { text: '#1' }), el('span', { class: 'sub', text: 'of ' + DATA.board_size + ' pre-token protocols' })),
       el('div', { class: 'spot-main' },
         el('b', { class: 'spot-name', text: top.name }),
         el('div', { class: 'spot-why', text: why }),
-        el('div', { class: 'sub', text: 'Why it is #1: the largest TVL on the board, priced at its category\u2019s ' + top.category_multiple.toFixed(2) + 'x multiple, with a steady week \u2014 not a spike, and not a young protocol.' })
+        el('div', { class: 'sub', text: whySub })
       ),
       el('div', { class: 'spot-value' },
         el('span', { text: 'Implied value' }),
@@ -368,15 +433,24 @@
     );
   }
 
-  function sortHeader(key, label) {
+  function sortHeader(key, label, eff) {
     // The sort state is visible as a v/^ mark, but a screen reader could not
     // hear it: the sorted column now carries aria-sort, and every sort button
     // names the column it sorts. dir -1 is descending (highest first),
-    // dir 1 is ascending (A first for names).
-    return el('th', { scope: 'col', 'aria-sort': state.sort === key ? (state.dir < 0 ? 'descending' : 'ascending') : null },
-      el('button', { type: 'button', 'aria-label': 'Sort by ' + label, onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = key === 'name' ? 1 : -1; } writeHash(); render(); } },
+    // dir 1 is ascending (A first for names). Rank has its own key: before
+    // radar-12 Rank and Implied value shared the 'implied' key, so both
+    // headers showed the v mark and both carried aria-sort="descending" at
+    // once — two columns claiming to be the sorted one. Rank 1 first is
+    // ascending by rank, so its first click sets dir 1, like name.
+    // eff is the live tab's effective sort (see liveSort): the mark and
+    // aria-sort must show what the list is actually ordered by, not the
+    // board-only key that falls back to market cap.
+    var sort = eff ? eff.key : state.sort;
+    var dir = eff ? eff.dir : state.dir;
+    return el('th', { scope: 'col', 'aria-sort': sort === key ? (dir < 0 ? 'descending' : 'ascending') : null },
+      el('button', { type: 'button', 'aria-label': 'Sort by ' + label, onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = (key === 'name' || key === 'rank') ? 1 : -1; } writeHash(); render(); } },
         label,
-        state.sort === key ? el('span', { 'aria-hidden': 'true', text: state.dir < 0 ? ' v' : ' ^' }) : null
+        sort === key ? el('span', { 'aria-hidden': 'true', text: dir < 0 ? ' v' : ' ^' }) : null
       )
     );
   }
@@ -428,7 +502,7 @@
         el('table', null,
           el('caption', { class: 'sub', text: 'Pre-token protocols, strongest implied value first. Select a row for its model and farm plan.' }),
           el('thead', null, el('tr', null,
-            sortHeader('implied', 'Rank'),
+            sortHeader('rank', 'Rank'),
             sortHeader('name', 'Protocol'),
             sortHeader('tvl', 'TVL'),
             sortHeader('growth', '7d'),
@@ -444,7 +518,8 @@
   }
 
   function liveTable() {
-    var list = liveRows();
+    var ls = liveSort();
+    var list = sortedLiveRows(liveRows());
     if (list.length === 0) return emptyPanel();
     var tbody = el('tbody');
     list.forEach(function (r) {
@@ -461,7 +536,9 @@
       el('div', { class: 'table-wrap' },
         el('table', null,
           el('caption', { class: 'sub', text: 'Token live: these protocols already trade, so their market cap is a fact, not a model. They are set aside from the pre-token ranking — and their market-cap / TVL ratios are what price the categories above.' }),
-          el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Status' }), el('th', { scope: 'col', text: 'Protocol' }), el('th', { scope: 'col', text: 'TVL' }), el('th', { scope: 'col', text: '7d' }), el('th', { scope: 'col', text: 'Market cap' }), el('th', { scope: 'col', text: 'Token' }))),
+          // The live table sorts like the board: before radar-14 its headers
+          // were plain text and the list ignored the sort state entirely.
+          el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Status' }), sortHeader('name', 'Protocol', ls), sortHeader('tvl', 'TVL', ls), sortHeader('growth', '7d', ls), sortHeader('mcap', 'Market cap', ls), el('th', { scope: 'col', text: 'Token' }))),
           tbody
         )
       )
@@ -523,7 +600,7 @@
       el('div', null,
         el('span', { class: 'brand-name', text: 'Rank ' + row.rank + ' of ' + DATA.board_size + (row.is_watchlist ? ' · Watchlist' : ' · Early find') }),
         el('h2', { id: 'detail-title', text: row.name }),
-        el('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') })
+        el('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + chainList(row.chains) })
       ),
       el('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: function () { dialog.close(); } })
     ));
