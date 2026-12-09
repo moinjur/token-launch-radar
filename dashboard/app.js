@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-7. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-10. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -257,7 +257,9 @@
       var tr = el('tr', {
         tabindex: '0',
         onclick: function () { state.category = c.name; state.tab = 'pre-token'; writeHash(); render(); var p = document.getElementById('board-panel'); if (p) p.scrollIntoView(); },
-        onkeydown: function (e) { if (e.key === 'Enter') { state.category = c.name; state.tab = 'pre-token'; writeHash(); render(); } }
+        // Board rows answer Enter and Space; before radar-8 a category row
+        // answered Enter only, so Space did nothing visible on it.
+        onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); state.category = c.name; state.tab = 'pre-token'; writeHash(); render(); } }
       },
         el('td', null, el('b', { text: c.name })),
         el('td', { class: 'num', text: String(c.n) }),
@@ -293,7 +295,7 @@
 
   function top5() {
     var cards = DATA.rows.slice(0, 5).map(function (r) {
-      return el('article', { tabindex: '0', onclick: function () { openDetail(r.slug); }, onkeydown: function (e) { if (e.key === 'Enter') openDetail(r.slug); } },
+      return el('article', { tabindex: '0', onclick: function () { openDetail(r.slug); }, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(r.slug); } } },
         el('span', { class: 'rank', text: '#' + r.rank }),
         el('b', { text: r.name }),
         el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) }),
@@ -307,7 +309,19 @@
     var categories = Array.from(new Set(DATA.rows.map(function (r) { return r.category || 'Other'; }))).sort();
     var chains = Array.from(new Set(DATA.rows.reduce(function (acc, r) { return acc.concat(r.chains || []); }, []))).sort();
     var search = el('input', { type: 'search', id: 'q', placeholder: 'Search name, category, chain', value: state.q, 'aria-label': 'Search the board' });
-    search.addEventListener('input', function () { state.q = search.value; writeHash(); render(); });
+    // Typing rebuilds the whole page (render() replaces the controls), so
+    // the search box itself is destroyed on the first keystroke: before
+    // radar-9 typing "Rain" left only "R" in the box and focus on the body,
+    // and the rest of the word never reached the filter. Keep the caret:
+    // after the rebuild, focus the new box and put the caret back where it
+    // was, so a word can be typed without clicking back into the box.
+    search.addEventListener('input', function () {
+      state.q = search.value;
+      var pos = search.selectionStart === null ? search.value.length : search.selectionStart;
+      writeHash(); render();
+      var next = document.getElementById('q');
+      if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (e) { /* older browsers: focus alone is enough */ } }
+    });
     var catSelect = el('select', { id: 'category', 'aria-label': 'Filter by category' },
       el('option', { value: 'all', text: 'All categories' }),
       categories.map(function (c) { return el('option', { value: c, text: c, selected: c === state.category ? 'selected' : null }); })
@@ -355,8 +369,12 @@
   }
 
   function sortHeader(key, label) {
-    return el('th', { scope: 'col' },
-      el('button', { type: 'button', onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = key === 'name' ? 1 : -1; } writeHash(); render(); } },
+    // The sort state is visible as a v/^ mark, but a screen reader could not
+    // hear it: the sorted column now carries aria-sort, and every sort button
+    // names the column it sorts. dir -1 is descending (highest first),
+    // dir 1 is ascending (A first for names).
+    return el('th', { scope: 'col', 'aria-sort': state.sort === key ? (state.dir < 0 ? 'descending' : 'ascending') : null },
+      el('button', { type: 'button', 'aria-label': 'Sort by ' + label, onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = key === 'name' ? 1 : -1; } writeHash(); render(); } },
         label,
         state.sort === key ? el('span', { 'aria-hidden': 'true', text: state.dir < 0 ? ' v' : ' ^' }) : null
       )
@@ -479,12 +497,24 @@
     );
   }
 
+  // The element that opened the detail view, so focus returns to it when the
+  // dialog closes instead of being lost to the page: before radar-8 closing
+  // the drawer left keyboard focus on the body, and a keyboard user had to
+  // tab back from the top of the page to find their row again.
+  var detailOpener = null;
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
-  dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
+  dialog.addEventListener('close', function () {
+    state.selected = null; writeHash();
+    if (detailOpener && detailOpener.isConnected) detailOpener.focus();
+    detailOpener = null;
+  });
 
   function openDetail(slug) {
     var row = DATA.rows.filter(function (r) { return r.slug === slug; })[0];
     if (!row) return;
+    // Only the first open captures the opener: render() re-opens the dialog
+    // from the link hash, and the opener then is the page itself.
+    if (!dialog.open) detailOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     state.selected = slug;
     writeHash();
     dialog.textContent = '';
@@ -496,6 +526,20 @@
         el('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') })
       ),
       el('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: function () { dialog.close(); } })
+    ));
+    // Walk the ranking without closing the drawer: before radar-10 a reader
+    // who opened #1 had to close the drawer and find #2 in the table to see
+    // it. The neighbours are the adjacent ranks in DATA.rows, the hash
+    // follows (openDetail writes it), and closing still returns focus to
+    // the row or card that opened the drawer — navigating inside it does
+    // not replace the opener, because openDetail only captures one while
+    // the dialog is closed.
+    var prevRow = DATA.rows.filter(function (r) { return r.rank === row.rank - 1; })[0];
+    var nextRow = DATA.rows.filter(function (r) { return r.rank === row.rank + 1; })[0];
+    dialog.appendChild(el('div', { class: 'detail-nav' },
+      el('button', { class: 'button', type: 'button', disabled: prevRow ? null : 'disabled', 'aria-label': prevRow ? 'Previous rank: ' + prevRow.name : 'No previous rank', onclick: function () { if (prevRow) openDetail(prevRow.slug); }, text: '← Previous' }),
+      el('span', { class: 'sub', text: 'Rank ' + row.rank + ' of ' + DATA.board_size }),
+      el('button', { class: 'button', type: 'button', disabled: nextRow ? null : 'disabled', 'aria-label': nextRow ? 'Next rank: ' + nextRow.name : 'No next rank', onclick: function () { if (nextRow) openDetail(nextRow.slug); }, text: 'Next →' })
     ));
     dialog.appendChild(el('section', { class: 'detail-section' },
       el('h3', { text: 'Implied value' }),
@@ -537,10 +581,16 @@
     shell.appendChild(lede());
     shell.appendChild(spotlight());
     shell.appendChild(summaryStrip());
-    if (state.tab === 'pre-token') shell.appendChild(categoryPanel());
-    if (state.tab === 'pre-token') shell.appendChild(top5());
+    // The ranking is the deliverable: before radar-10 the controls and the
+    // board sat below the category panel and the top-5 cards, so the first
+    // screen showed no board row at all and the "board" screenshot showed
+    // no board. The board now follows the summary strip, and the category
+    // panel and top-5 cards — both of which point back at the board —
+    // sit below it.
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
+    if (state.tab === 'pre-token') shell.appendChild(categoryPanel());
+    if (state.tab === 'pre-token') shell.appendChild(top5());
     if (state.tab === 'pre-token') shell.appendChild(modelPanel());
     app.appendChild(shell);
     app.setAttribute('aria-busy', 'false');
