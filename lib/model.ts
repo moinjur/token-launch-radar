@@ -1,4 +1,4 @@
-// Token Radar model, version radar-5.
+// Token Radar model, version radar-6.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -13,8 +13,8 @@
 //
 // Implied value follows only from the snapshot's own figures, in five steps.
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
-// snapshot-derived flaw in it (see the note after the formula), so radar-4
-// and radar-5 change only the farm plans and the dashboard, not the scoring.
+// snapshot-derived flaw in it (see the note after the formula), so radar-4,
+// radar-5 and radar-6 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -121,7 +121,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-5';
+export const MODEL_VERSION = 'radar-6';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -410,14 +410,18 @@ function capitalFor(p: SnapshotProtocol): number {
   return 50;
 }
 
-/** Gas for one transaction on the protocol's first chain, in whole dollars: Ethereum
+/** Gas for one transaction on a named chain, in whole dollars: Ethereum
  * mainnet costs an order of magnitude more than a low-fee chain, so the plan's
  * cost figures say which chain they assume instead of one flat number. */
-function gasFor(p: SnapshotProtocol): { setup: number; weekly: number; unwind: number } {
-  const chain = chainOf(p);
+function gasForChain(chain: string): { setup: number; weekly: number; unwind: number } {
   if (chain === 'Ethereum') return { setup: 12, weekly: 6, unwind: 10 };
   if (chain === 'Solana') return { setup: 1, weekly: 1, unwind: 1 };
   return { setup: 4, weekly: 2, unwind: 4 };
+}
+
+/** Gas for one transaction on the protocol's first chain. */
+function gasFor(p: SnapshotProtocol): { setup: number; weekly: number; unwind: number } {
+  return gasForChain(chainOf(p));
 }
 
 /** How long to hold, from the protocol's age: younger protocols get a longer qualifying window. */
@@ -483,6 +487,10 @@ function weeklyActionFor(p: SnapshotProtocol): string {
   if (c.includes('privacy')) return 'a private deposit';
   if (c.includes('stable')) return 'a mint or a peg check';
   if (c.includes('chain')) return 'a native-app transaction';
+  if (c.includes('liquidity manager')) return 'a liquidity top-up or a rebalance';
+  if (c.includes('farm')) return 'a deposit or a harvest';
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) return 'a mint or a redemption check';
+  if (c.includes('cedefi')) return 'a deposit or a balance check';
   return 'a deposit, a swap or a vote';
 }
 
@@ -498,6 +506,15 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('yield')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
   if (c.includes('bridge') || c.includes('cross chain')) return `Bridge a second $${half} to a different destination chain through ${p.name}, so the wallet shows two routes instead of one doubled transfer.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Open a second, smaller hedged trade worth under $${half} on ${p.name} ${where}, so the wallet shows two trades instead of one doubled position.`;
+  if (c.includes('prediction')) return `Place a second $${half} position on a different market on ${p.name}, so the wallet shows two markets instead of one doubled position.`;
+  if (c.includes('staking') || c.includes('restak')) {
+    // A second stake stays on the first chain: the receipt token is that
+    // chain's asset, and a second chain's asset is not this protocol's stake.
+    return `Stake a second $${half} of ${stakeAsset(chain)} through ${p.name} on ${chain} as a separate stake, so the wallet shows two stakes instead of one doubled deposit.`;
+  }
+  if (c.includes('liquidity manager')) return `Open a second, smaller $${half} position in a different ${p.name} pool ${where}, so the wallet shows two distinct pools instead of one doubled deposit.`;
+  if (c.includes('farm')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) return `Mint a second $${half} of ${p.name}'s BTC-pegged asset ${where}, so the wallet shows two mints instead of one doubled deposit.`;
   if (c.includes('rwa')) return `Mint a second $${half} of ${p.name}'s yield-bearing asset ${where} with a different term, so the wallet shows two mints instead of one doubled deposit.`;
   if (c.includes('governance')) return `Vote on a second, different proposal through ${p.name} ${where}, so the wallet shows two votes instead of one doubled deposit.`;
   if (c.includes('index')) return `Buy a second $${half} of the ${p.name} index ${where} at a different weight, so the wallet shows two index buys instead of one doubled deposit.`;
@@ -558,6 +575,18 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
   if (c.includes('chain')) {
     return { text: `Once a month, check the chain's TVL and that its native apps still finalise normally; if TVL has fallen more than 25% in a week, bridge half the position back.`, cost: `no fee to check, about $${gas.unwind} of gas to bridge back`, time: '10 minutes a month' };
   }
+  if (c.includes('liquidity manager')) {
+    return { text: `Once a month, check the pool's TVL and fee APR; if TVL has fallen more than 25% in a week, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
+  }
+  if (c.includes('farm')) {
+    return { text: `Once a month, compare the farm's APY with a month ago; if the APY has halved, move half the position to the protocol's next-best vault.`, cost: `no fee to check, about $${gas.unwind} of gas to move`, time: '10 minutes a month' };
+  }
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) {
+    return { text: `Once a month, check the asset still tracks BTC 1:1 and the backing behind it; if it slips more than 1% for a day, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
+  }
+  if (c.includes('cedefi')) {
+    return { text: `Once a month, check the protocol's proof of reserves and that withdrawals still clear; if a withdrawal is delayed more than a day, do not add more money.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
   return { text: `Once a month, check the protocol's TVL and that withdrawals still work; if TVL has fallen more than 25% in a week, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
 }
 
@@ -610,6 +639,18 @@ function exitStepFor(p: SnapshotProtocol): FarmStep {
   if (c.includes('chain')) {
     return { text: `Before you withdraw, bridge the funds back to the chain you started from and check the receipt there; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
   }
+  if (c.includes('liquidity manager')) {
+    return { text: `Before you withdraw, remove liquidity in two tranches and swap the receipt token back on the same chain to limit slippage; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('farm')) {
+    return { text: `Before you withdraw, check the farm's withdrawal fee and queue, then withdraw in two tranches; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) {
+    return { text: `Before you withdraw, redeem the BTC-pegged asset back in two tranches and check the BTC arrived before you close the wallet; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('cedefi')) {
+    return { text: `Before you withdraw, withdraw in two tranches and check the funds arrived before you close the wallet; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
   return { text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes; never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
 }
 
@@ -643,7 +684,15 @@ function isSmall(p: SnapshotProtocol): boolean {
  * and exit), fixes the first step's gas figure to the chain's own gas
  * instead of a flat "under $3", uses "a"/"an" before protocol names, names
  * the staked asset per chain, and gives the closing log step a
- * situation-specific tail.
+ * situation-specific tail. Radar-6 fixes the second position's gas to the
+ * second chain's gas (radar-5 priced every second position at the first
+ * chain's gas, so a second vault on Ethereum cost $4 and one on Ink cost
+ * $12), gives prediction and staking rows their own second position
+ * (28 staking rows fell back to "a different part of" the protocol),
+ * names the plan's capital in the first step instead of repeating one
+ * identical sentence on all 246 rows, and gives the Farm, Liquidity
+ * Manager, Anchor BTC / Decentralized BTC and CeDeFi rows their own
+ * weekly action, risk check and exit instead of the generic ones.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
@@ -659,6 +708,10 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const firstCapital = volatile ? Math.round(capital / 2) : capital;
   const action = actionFor(p, firstCapital, chain);
   const weekly = weeklyActionFor(p);
+  // The second position's gas is the second chain's gas, not the first
+  // chain's: a second vault on Ethereum costs $12 of gas, one on Ink $4.
+  // The volatile wait step names no second chain, so it keeps the first.
+  const secondGas = gasForChain(second ?? chain).setup;
   const secondStep = volatile
     ? `Wait 7 days and check the TVL has settled within 15% of today's level before opening the second $${Math.round(capital / 2)} position; if it is still swinging more than 30% in a week, wait another 7 days instead of adding.`
     : secondPositionFor(p, capital, chain, second) + (small ? ` With TVL under $10M, check the position can be unwound in one trade before adding more.` : '');
@@ -684,7 +737,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
         : `Write the wallet, the dates and every transaction hash in a farm log, and plan the exit in two tranches so one failed withdrawal does not trap the whole position.`;
   return [
     {
-      text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline on paper.`,
+      text: `Use a fresh wallet that holds only the $${capital} you plan to farm, and keep its seed phrase offline on paper.`,
       cost: `about $${gas.setup} of gas for the first transaction`,
       time: '5 minutes',
     },
@@ -695,7 +748,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
     },
     {
       text: secondStep,
-      cost: `$${Math.round(capital / 2)} of capital and about $${gas.setup} of gas`,
+      cost: `$${Math.round(capital / 2)} of capital and about $${volatile ? gas.setup : secondGas} of gas`,
       time: '10 minutes',
     },
     {
