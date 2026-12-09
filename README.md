@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-18**. Built locally;
+shows a farm plan for each one. Model version **radar-19**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-15
-`488fd5d0a9c8eb7bdaaf0ba2d6faa0b6a7a5eae0` (all 8 files including
+`1bdcc0ec`; the latest pushed commit is radar-18
+`7436a031c9bcbe0a8da3fcbb3d6b98268e8fe77f` (all 8 files including
 README.md), and
-radar-18 needs a new commit, a fresh check and a fresh transcript bundle
+radar-19 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -21,7 +21,7 @@ before it can be submitted.
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 63,946 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 64,364 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
@@ -100,11 +100,18 @@ before it can be submitted.
   filters stayed where they were even though the address bar now named
   a different view. A `hashchange` listener now resets the view, re-reads
   the hash and re-renders, so pasting `#p=veda` into an open tab opens
-  Veda's detail and pasting `#category=Dexs` filters to 21 rows.
+  Veda's detail and pasting `#category=Dexs` filters to 21 rows. New in
+  radar-19: the model panel's formula now writes the stability term with
+  the clamped 7-day change, like the code already did — the raw change
+  gave Anemoy Capital (-72.71%) a 0.939 stability multiplier on paper
+  while the model gives 0.9714 — and the 5 Chain rows' first action and
+  second position now name the chain itself ("Bridge $50 of USDC to
+  Abstract", "a second native app on BSquared") instead of "{name}'s
+  chain".
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-18 — formula unchanged from radar-3)
+## The value model (radar-19 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -119,7 +126,7 @@ implied = round( tvl_usd x category_multiple
                  x (1 + clamp(change_7d, -50, 100) / 100 x 0.6)
                  x (0.70 + min(age_days, 1460) / 1460 x 0.50)
                  x (1 + min(chains - 1, 4) x 0.02)
-                 x (1 - 0.10 x clamp((|change_7d| - 30) / 70, 0, 1)) )
+                 x (1 - 0.10 x clamp((|clamp(change_7d, -50, 100)| - 30) / 70, 0, 1)) )
 ```
 
 - `age_days` is days since first listed (unknown: 365) — how long the
@@ -131,8 +138,8 @@ implied = round( tvl_usd x category_multiple
   none of them moved more than 30% in the week.
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
-  radar-16, radar-17 and radar-18: the audit found no snapshot-derived flaw.
-  Re-checked for radar-18: implied / TVL still runs 0.065 to 0.817, August
+  radar-16, radar-17, radar-18 and radar-19: the audit found no snapshot-derived flaw.
+  Re-checked for radar-19: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -371,6 +378,29 @@ stays. The whole-board audit re-run found 0 mismatches in every class
 chains) and no "on Abstract on Abstract" duplication, so nothing else
 in the plans was rewritten. Every step still has 246 distinct
 wordings; every step stays within 131–396 chars.
+
+Radar-19 fixes what the radar-19 audit found in a fresh sample (the 153
+single-chain rows, never audited as a sample before) plus the whole-board
+audit re-run: the 5 Chain rows' first action and second position both said
+"{name}'s chain" — "Bridge $50 of USDC to Abstract's chain", "a second
+native app on Abstract's chain" — which radar-18 left behind when it moved
+Abstract's plan onto Abstract itself: a chain cannot own a chain, and for
+Hive Protocol, Noble, XION Finance and Chiliz Governance Staking it never
+said which chain the apps run on. Both steps now name the plan's own chain
+(Abstract, BSquared, Noble, Chiliz, XION). The dashboard's model formula
+is fixed in the same round: it wrote the stability term with the raw 7-day
+change, `clamp((|change_7d| - 30) / 70, 0, 1)`, but the model clamps the
+change to [-50, 100] first, so for the one row past -50% — Anemoy Capital
+at -72.71% — the displayed formula gave a 0.939 stability multiplier
+while the model, the detail drawer and the recomputation all give 0.9714.
+The formula now writes the clamped change, in the dashboard and in this
+README, like the code and the model header comment already did. The
+whole-board audit re-run found 0 mismatches in every gas and capital
+class and 0 chain names a plan puts a position on that the protocol does
+not run on (the 13 single-chain step-3 flags were the chain literally
+named Mint, the substring Canto inside Canton, and Bifrost inside
+Bifrost Network). Every step still has 246 distinct wordings; every step
+stays within 131–396 chars.
 
 Radar-11 fixes what the radar-11 audit found in a fresh sample (ranks
 144–183, never audited before): all 21 bridge rows said "Bridge $X to
@@ -637,6 +667,14 @@ Verified 2026-12-09 (radar-16):
   the new lines; re-bundling with this session included is required
   before submitting radar-18 (the same step took radar-5 from 30.9% to
   47.3%).
+- Kit check against the radar-19 files (existing radar-5 bundle, this
+  session not yet bundled): 13 passed, 1 failed, 7 skipped,
+  5 deferred to submission. `thinking_reproduces` is 26.3% (808/3065
+  lines, ≥30% required) with that bundle — under the bar, as expected:
+  the bundle holds no radar-6–radar-19 session, so it cannot reproduce
+  the new lines; re-bundling with this session included is required
+  before submitting radar-19 (the same step took radar-5 from 30.9% to
+  47.3%).
   Note: this kit copy is level 173 and the site is now at level 174;
   the kit was not re-downloaded in this round, and the final
   check/bundle should re-download it first. Dashboard source is now
@@ -652,6 +690,17 @@ Verified 2026-12-09 (radar-16):
   Radar-18's farm-plan fix was verified from board.json: Abstract's 8
   steps now farm on Abstract with $4 gas and never mention Ethereum,
   and the whole-board audit re-run found 0 mismatches.
+  Radar-19's fixes were verified live and from board.json: the model
+  panel's formula now writes the clamped change
+  (`|clamp(change_7d, -50, 100)|`, checked in the rendered page), and
+  the 5 Chain rows' steps 2 and 3 name their own chain — "Bridge $50 of
+  USDC to Abstract", "a second native app on BSquared" — with no
+  "{name}'s chain" left anywhere on the board. Dashboard source is now
+  64,364 bytes (under the 65,536-byte dossier text cap); dossier is
+  661,978 bytes (under the 1.5 MiB cap); screenshots are 1440×900 JPEG
+  (142/167/128 KB, each under the 512 KiB cap), rendered with headless
+  Chromium, zero page errors; board.json
+  `7fee595db4eade3b37f11827926b0f46c01f0a57ff4d70162386b3686dc40990`.
 
 1. A GitHub account and a public repository created after the competition
    opened (2026-11-14), with these files at its root plus an
@@ -663,10 +712,10 @@ Verified 2026-12-09 (radar-16):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-18 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-19 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-15 `488fd5d0` (all 8 files including
+   latest pushed commit is radar-18 `7436a031` (all 8 files including
    README.md).
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
