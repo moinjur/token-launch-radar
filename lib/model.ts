@@ -1,4 +1,4 @@
-// Token Radar model, version radar-22.
+// Token Radar model, version radar-23.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 and radar-22 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 and radar-22 and radar-23 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-22';
+export const MODEL_VERSION = 'radar-23';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -913,7 +913,18 @@ function holdTailFor(p: SnapshotProtocol): string {
  * bridges, stakes and RWA mints, whose exits are not trades. */
 function smallUnwindFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
-  if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'check the position can be unwound in one trade';
+  // Radar-23: the last small-TVL check that contradicted its own exit —
+  // the same class radar-21 and radar-22 fixed for the other kinds. A DEX
+  // (or leveraged-farm / liquidity-manager) position exits by removing
+  // liquidity in two tranches to limit slippage, so "unwound in one
+  // trade" tested the one thing the plan never does — and in a thin pool
+  // one trade is exactly what would move the price. The check is now the
+  // two-tranche unwind itself (10 small Dexs rows; no small leveraged-farm
+  // or liquidity-manager row exists on this board, but the branch covers
+  // them the same way, since their exits remove liquidity in two tranches
+  // too). After this no small-TVL check names an action its own exit does
+  // not perform.
+  if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'check the pool can clear the position in two tranches without moving the price';
   // A curator vault exits through a withdrawal queue with an expected
   // delay, so "withdrawn in one go" contradicts the plan's own exit: the
   // small-TVL check for the 8 small curator rows is the queue, not one
@@ -950,7 +961,7 @@ function smallUnwindFor(p: SnapshotProtocol): string {
  * for their kind: a bridge's log is its receipt hash, an RWA's its
  * redemption window, a stake's its unbonding dates, a curator vault's its
  * allocation moves. Those rows now log their kind's own number, and only
- * the 7 small DEX rows keep the slippage log. */
+ * the 10 small DEX rows keep the slippage log. */
 function smallLogTailFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
   if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the slippage on each exit, so the next trade sizes to what the pool can clear.';
@@ -1165,6 +1176,27 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * capital class and 0 chain names a plan puts a position on that the
  * protocol does not run on. Every step still has 246 distinct wordings;
  * every step stays within 128–396 chars.
+ * Radar-23 fixes what the radar-23 audit found in a fresh sample (the 40
+ * lowest rows, ranks 207–246, never audited as a sample before — radar-19
+ * audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
+ * chains, radar-22 the 44 rows with 2 or 3 chains) plus the whole-board
+ * audit re-run: the small-TVL check's DEX wording, "check the position
+ * can be unwound in one trade", contradicted the plan's own exit on the
+ * 10 small Dexs rows — the last of the class radar-21 and radar-22 fixed
+ * for the other kinds. Their exits remove liquidity in two tranches to
+ * limit slippage, so one trade is the one thing the plan never does, and
+ * in a thin pool it is exactly what would move the price; the check is
+ * now "check the pool can clear the position in two tranches without
+ * moving the price". The same branch covers Leveraged Farming and
+ * Liquidity Manager rows, whose exits remove liquidity in two tranches
+ * too, though no small row of either kind exists on this board. The
+ * dashboard fix is small: the page made one failed request, the
+ * browser's automatic favicon fetch (404, no favicon is linked), so
+ * index.html now links an empty data-URI icon and the page loads with
+ * zero failed requests. The whole-board audit re-run found 0 mismatches
+ * in every gas and capital class and 0 chain names a plan puts a
+ * position on that the protocol does not run on. Every step still has
+ * 246 distinct wordings; every step stays within 128–396 chars.
  * Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
  * rows with 2 or 3 chains, never audited as a sample before — radar-19
  * audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
