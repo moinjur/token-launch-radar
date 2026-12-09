@@ -1,4 +1,4 @@
-// Token Radar model, version radar-6.
+// Token Radar model, version radar-7.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -14,7 +14,7 @@
 // Implied value follows only from the snapshot's own figures, in five steps.
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
-// radar-5 and radar-6 change only the farm plans and the dashboard, not the scoring.
+// radar-5, radar-6 and radar-7 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -121,7 +121,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-6';
+export const MODEL_VERSION = 'radar-7';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -466,6 +466,13 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   if (c.includes('governance')) return `Deposit $${capital} of USDC into ${name} on ${chain}, then vote on the active proposal from the same wallet.`;
   if (c.includes('privacy')) return `Deposit $${capital} through ${name}'s private pool on ${chain} and keep the withdrawal note safe.`;
   if (c.includes('chain')) return `Bridge $${capital} of USDC to ${name}'s chain and use one of its native apps.`;
+  if (c.includes('farm')) return `Deposit $${capital} of USDC into ${name}'s highest-TVL farm on ${chain} and keep the shares.`;
+  if (c.includes('liquidity manager')) return `Deposit $${capital} of USDC into ${name}'s managed pool on ${chain} and keep the position open.`;
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) return `Mint $${capital} of ${name}'s BTC-pegged asset on ${chain} and hold it.`;
+  if (c.includes('cedefi')) return `Deposit $${capital} of USDC into ${name}'s yield account on ${chain} and keep the balance there.`;
+  if (c.includes('payments')) return `Open a payment channel worth $${capital} through ${name} on ${chain} and keep it open.`;
+  if (c.includes('otc') || c.includes('marketplace')) return `Place a $${capital} OTC order through ${name} on ${chain} and settle it the same day.`;
+  if (c.includes('crypto card')) return `Load $${capital} of USDC onto the ${name} card on ${chain} and keep the card active.`;
   return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open.`;
 }
 
@@ -491,6 +498,9 @@ function weeklyActionFor(p: SnapshotProtocol): string {
   if (c.includes('farm')) return 'a deposit or a harvest';
   if (c.includes('anchor btc') || c.includes('decentralized btc')) return 'a mint or a redemption check';
   if (c.includes('cedefi')) return 'a deposit or a balance check';
+  if (c.includes('payments')) return 'a channel payment or a channel rebalance';
+  if (c.includes('otc') || c.includes('marketplace')) return 'an OTC order or a settlement';
+  if (c.includes('crypto card')) return 'a card load or a card payment';
   return 'a deposit, a swap or a vote';
 }
 
@@ -522,6 +532,10 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('privacy')) return `Make a second $${half} private deposit through ${p.name} ${where}, so the wallet shows two deposits instead of one doubled one.`;
   if (c.includes('stable')) return `Mint a second $${half} of the stable asset through ${p.name} ${where}, so the wallet shows two mints instead of one doubled deposit.`;
   if (c.includes('chain')) return `Use a second native app on ${p.name}'s chain with $${half}, so the wallet shows two apps instead of one doubled deposit.`;
+  if (c.includes('cedefi')) return `Deposit a second $${half} into a different ${p.name} yield account ${where}, so the wallet shows two accounts instead of one doubled deposit.`;
+  if (c.includes('payments')) return `Open a second $${half} payment channel through ${p.name} to a different peer, so the wallet shows two channels instead of one doubled deposit.`;
+  if (c.includes('otc') || c.includes('marketplace')) return `Place a second $${half} OTC order on a different market through ${p.name}, so the wallet shows two orders instead of one doubled deposit.`;
+  if (c.includes('crypto card')) return `Load a second $${half} onto a second ${p.name} card ${where}, so the wallet shows two cards instead of one doubled load.`;
   if (second === null) return `Open a second, smaller $${half} position in a different part of ${p.name}, so the wallet shows two distinct actions instead of one doubled deposit.`;
   return `Open a second, smaller $${half} position on ${second} so the wallet shows activity on two chains.`;
 }
@@ -587,6 +601,15 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
   if (c.includes('cedefi')) {
     return { text: `Once a month, check the protocol's proof of reserves and that withdrawals still clear; if a withdrawal is delayed more than a day, do not add more money.`, cost: 'no fee to check', time: '10 minutes a month' };
   }
+  if (c.includes('payments')) {
+    return { text: `Once a month, check the channel's balance and that payments still route; if a payment fails twice, close the channel and open a fresh one instead of topping it up.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
+  if (c.includes('otc') || c.includes('marketplace')) {
+    return { text: `Before each trade, check the counterparty's settlement record; never leave more than $${capitalFor(p)} unsettled overnight, and do not add money after a missed settlement.`, cost: 'no fee to check', time: '5 minutes a trade' };
+  }
+  if (c.includes('crypto card')) {
+    return { text: `Once a month, check the card still spends and the issuer's backing; if a payment is declined twice, move the balance off the card before adding more.`, cost: 'no fee to check', time: '10 minutes a month' };
+  }
   return { text: `Once a month, check the protocol's TVL and that withdrawals still work; if TVL has fallen more than 25% in a week, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
 }
 
@@ -651,6 +674,15 @@ function exitStepFor(p: SnapshotProtocol): FarmStep {
   if (c.includes('cedefi')) {
     return { text: `Before you withdraw, withdraw in two tranches and check the funds arrived before you close the wallet; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
   }
+  if (c.includes('payments')) {
+    return { text: `Before you withdraw, close the payment channel and wait for the on-chain settlement, then check the funds arrived; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('otc') || c.includes('marketplace')) {
+    return { text: `Before you withdraw, settle any open OTC order first and check the funds arrived before you close the wallet; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '15 minutes' };
+  }
+  if (c.includes('crypto card')) {
+    return { text: `Before you withdraw, spend or move the card balance back first, then close the card; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
+  }
   return { text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes; never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
 }
 
@@ -667,6 +699,30 @@ function isOld(age: number | null): boolean {
 /** Whether the protocol's TVL is small enough that one trade can move the exit: under $10M. */
 function isSmall(p: SnapshotProtocol): boolean {
   return p.tvl_usd < 10_000_000;
+}
+
+/** What the closing log records on an ordinary row: the one number this kind
+ * of protocol lives or dies by, so the log is a check, not a diary entry. */
+function logTailFor(p: SnapshotProtocol): string {
+  const c = (p.category ?? '').toLowerCase();
+  if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return 'log the funding rate each week, so a trade that stops paying is closed before it costs more.';
+  if (c.includes('rwa')) return 'log the redemption-window dates, so the exit is planned inside a window, not after it closes.';
+  if (c.includes('staking') || c.includes('restak')) return 'log the unbonding dates, so the exit starts before the window you need.';
+  if (c.includes('bridge') || c.includes('cross chain')) return 'log the receipt hash of each transfer, so a delayed bridge has its proof ready.';
+  if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'log the health factor each month, so a borrow that drifts is repaid before it liquidates.';
+  if (c.includes('dex') || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'log the fee APR each month, so a pool that stops paying is left before the fees dry up.';
+  if (c.includes('prediction')) return 'log each market’s settlement date, so no money goes into a market about to resolve.';
+  if (c.includes('governance')) return 'log each vote’s outcome, so the next vote starts from what the last one decided.';
+  if (c.includes('yield')) return 'log the APY each month, so a vault that halves is left before the yield dries up.';
+  if (c.includes('stable')) return 'log the peg each month, so a slip is caught while the exit is still cheap.';
+  if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator')) return 'log the curator’s allocation moves, so a vault that drifts is left before the queue grows.';
+  if (c.includes('chain')) return 'log the chain’s TVL each month, so a chain that empties is left before the apps do.';
+  if (c.includes('anchor btc') || c.includes('decentralized btc')) return 'log the BTC peg each month, so a depeg is caught while the exit is still cheap.';
+  if (c.includes('payments')) return 'log each channel’s balance, so a channel that stops routing is closed before it strands funds.';
+  if (c.includes('otc') || c.includes('marketplace')) return 'log each trade’s settlement, so a counterparty that misses one is not trusted with the next.';
+  if (c.includes('crypto card')) return 'log each card payment, so a card that starts declining is emptied before it strands the balance.';
+  if (c.includes('cedefi')) return 'log the proof-of-reserves dates, so a report that goes overdue is caught before more money goes in.';
+  return 'plan the exit in two tranches so one failed withdrawal does not trap the whole position.';
 }
 
 /**
@@ -693,6 +749,17 @@ function isSmall(p: SnapshotProtocol): boolean {
  * identical sentence on all 246 rows, and gives the Farm, Liquidity
  * Manager, Anchor BTC / Decentralized BTC and CeDeFi rows their own
  * weekly action, risk check and exit instead of the generic ones.
+ * Radar-7 finishes that job: the Farm, Liquidity Manager, Anchor BTC /
+ * Decentralized BTC and CeDeFi rows also get their own first action
+ * (radar-6 left 15 rows on the generic "deposit USDC and keep it open"),
+ * and the last three rows with no branch anywhere — Payments (Lightning
+ * Network), OTC Marketplace and Crypto Card Issuer — get their own
+ * action, weekly action, second position, risk check and exit, so no row
+ * falls through to the generic plan at any step. The first step names the
+ * chain the wallet is for, and the closing log records the one number
+ * each kind of protocol lives or dies by (funding on a perp, the
+ * redemption window on an RWA, the unbonding date on a stake) instead of
+ * the same sentence on 38 of 40 sampled rows.
  */
 export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const chain = chainOf(p);
@@ -727,17 +794,20 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       : `Make one qualifying action each week, such as ${weekly}, and never let two weeks pass with no activity.`;
   // The closing step is the same job on every row — keep the log — but what
   // it records is the row's own risk: the week's TVL on a volatile row, the
-  // dates on an old one, the exit slippage on a small one.
+  // dates on an old one, the exit slippage on a small one, and otherwise the
+  // one number this kind of protocol lives or dies by (funding on a perp,
+  // the redemption window on an RWA, the unbonding date on a stake).
+  const logTail = logTailFor(p);
   const logStep = volatile
     ? `Write the wallet, the dates and every transaction hash in a farm log, and log the TVL each week, so the next plan starts from the settled level, not the spike.`
     : old
       ? `Write the wallet, the dates and every transaction hash in a farm log, and log the dates, so a launch that never comes does not turn into more exposure.`
       : small
         ? `Write the wallet, the dates and every transaction hash in a farm log, and log the slippage on each exit, so the next trade sizes to what the pool can clear.`
-        : `Write the wallet, the dates and every transaction hash in a farm log, and plan the exit in two tranches so one failed withdrawal does not trap the whole position.`;
+        : `Write the wallet, the dates and every transaction hash in a farm log, and ${logTail}`;
   return [
     {
-      text: `Use a fresh wallet that holds only the $${capital} you plan to farm, and keep its seed phrase offline on paper.`,
+      text: `Use a fresh wallet that holds only the $${capital} you plan to farm on ${chain}, and keep its seed phrase offline on paper.`,
       cost: `about $${gas.setup} of gas for the first transaction`,
       time: '5 minutes',
     },
