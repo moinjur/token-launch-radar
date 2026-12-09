@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-18. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-19. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -620,7 +620,12 @@
       el('h2', { text: 'How implied value is computed' }),
       el('p', { class: 'sub', text: 'Every row is scored by one function of the snapshot figures. No protocol name is special-cased, and no row is hand-picked.' }),
       el('div', { class: 'formula' },
-        'implied = round( tvl_usd x category_multiple x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') x (1 + min(chains - 1, ' + m.breadth_max_chains + ') x ' + m.breadth_per_chain + ') x (1 - ' + m.stability_max + ' x clamp((|change_7d| - ' + m.stability_threshold + ') / ' + m.stability_span + ', 0, 1)) )'
+        // The stability term uses the clamped change, like the model does:
+        // before radar-19 it wrote the raw change, so for the one row past
+        // -50% — Anemoy Capital at -72.71% — the displayed formula gave a
+        // 0.939 stability multiplier while the model, the detail drawer and
+        // the page's own recomputation all give 0.9714.
+        'implied = round( tvl_usd x category_multiple x (1 + clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ') / 100 x ' + m.growth_weight + ') x (' + m.maturity_floor + ' + min(age_days, ' + m.maturity_days + ') / ' + m.maturity_days + ' x ' + m.maturity_range + ') x (1 + min(chains - 1, ' + m.breadth_max_chains + ') x ' + m.breadth_per_chain + ') x (1 - ' + m.stability_max + ' x clamp((|clamp(change_7d, ' + m.growth_floor + ', ' + m.growth_cap + ')| - ' + m.stability_threshold + ') / ' + m.stability_span + ', 0, 1)) )'
       ),
       el('p', { class: 'sub', text: 'Category multiple: the median market-cap / TVL of the live-token protocols in this snapshot in the same category, shrunk toward the global median ' + DATA.global_multiple.toFixed(2) + 'x with weight n / (n + ' + m.shrink_prior + '), clamped to [' + m.multiple_floor + ', ' + m.multiple_cap + ']. A category with no live peer uses the global median. Age is the time since the protocol was first listed, the best record of how long it has run with no token; an unlisted age uses ' + m.unknown_age_days + ' days. Stability: a seven-day swing past ' + m.stability_threshold + '% discounts the value by up to ' + Math.round(m.stability_max * 100) + '%, because one wild week cannot vouch for the TVL base — in this snapshot 7 of 246 rows are discounted, the largest a one-week move of over 4,000%. "Records no token" is what the snapshot says — it is not proof a token does not exist.' }),
       el('div', { class: 'table-wrap' },
