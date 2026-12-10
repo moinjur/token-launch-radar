@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-24**. Built locally;
+shows a farm plan for each one. Model version **radar-25**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-23
-`cb6d25b6f75595335d75111f97b205400262f51c` (all 9 files including
-README.md and dashboard/index.html), and
-radar-24 needs a new commit, a fresh check and a fresh transcript bundle
+`1bdcc0ec`; the latest pushed commit is radar-24
+`56a3fb6a670bbf85ed68d17b9eb7061ebf840e90` (all 8 files including
+README.md), and
+radar-25 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -21,7 +21,7 @@ before it can be submitted.
   and writes `/output/dossier.json` with `vendor/makefun-board.ts`.
 - `lib/model.ts` — the scoring model and farm plans. No protocol name is
   special-cased.
-- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 65,402 bytes
+- `dashboard/` — static page (`index.html`, `app.css`, `app.js`, 65,014 bytes
   total). Renders offline from `data.js`; no network, no framework. Search,
   category / chain / 7d-steadiness / TVL filters, watchlist-only toggle,
   sortable columns, a per-protocol detail view with the full model
@@ -129,11 +129,19 @@ before it can be submitted.
   and pays rewards in STRK; Echo Bridge bridged USDC, but it runs only
   on BSquared and Bitcoin and moves BTC assets; wTAO bridged USDC, but
   it is the lock-and-mint bridge for TAO itself. All three now name the
-  asset they actually move.
+  asset they actually move. New in
+  radar-25: two farm-plan defect classes fixed — seven CDP rows now
+  supply their vault's real collateral instead of USDC (USDD takes TRX,
+  Felix CDP HYPE, Bucket CDP SUI, BIMA CDP, Kava Mint and BTCFi CDP BTC,
+  Swan DAO wstETH), and seven bridge rows no longer invent a second
+  destination chain (five name their one destination, Pacifica Bridge
+  deposits into Pacifica on Solana, ObeliskBTC gets the staking plan);
+  and the page's two medians are now true medians (Prediction Market
+  $78.2M to $40.3M).
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-24 — formula unchanged from radar-3)
+## The value model (radar-25 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -161,8 +169,8 @@ implied = round( tvl_usd x category_multiple
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
   radar-16, radar-17, radar-18, radar-19, radar-20, radar-21,
-  radar-22, radar-23 and radar-24: the audit found no snapshot-derived flaw.
-  Re-checked for radar-24: implied / TVL still runs 0.065 to 0.817, August
+  radar-22, radar-23, radar-24 and radar-25: the audit found no snapshot-derived flaw.
+  Re-checked for radar-25: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -495,6 +503,31 @@ visual was rewritten. The whole-board audit re-run found 0 mismatches
 in every gas and capital class and 0 chain names a plan puts a
 position on that the protocol does not run on. Every step still has
 246 distinct wordings; every step stays within 128–425 chars.
+Radar-25 fixes what the radar-25 audit found in a fresh sample (ranks
+161–206, never audited as a sample before — radar-24 audited ranks
+100–160, radar-23 the 40 lowest rows, radar-22 the 44 rows with 2 or 3
+chains, radar-21 the 49 rows with 4 or more chains, radar-19 the 153
+single-chain rows) plus the whole-board audit re-run: two defect
+classes. Seven CDP rows were told to supply USDC as collateral, but
+none of their vaults takes USDC — USDD vaults take TRX, Felix CDP takes
+HYPE, Bucket CDP takes SUI, BIMA CDP takes BTC, Kava Mint takes BTC,
+BTCFi CDP takes BTC, Swan DAO takes wstETH — so each first action now
+supplies its vault's asset and mints (or, for BIMA's collar loans,
+borrows USDC against) its own stablecoin. Seven bridge rows invented a
+second destination chain: five single-destination bridges (TxFlow,
+Morph, tzBTC, Citrea, Circle Bitcoin) now name the one chain they go
+to, Pacifica Bridge now deposits into Pacifica on Solana instead of
+bridging out, and ObeliskBTC is not a bridge at all — it restakes BTC —
+so it now gets the staking plan (stake, second stake, weekly stake,
+unbonding hold, yield risk, unbonding exit, unbonding log). The
+dashboard fix is small: both medians on the page took
+sorted[floor(n/2)], so a two-row category showed its largest row as its
+median — Prediction Market read $78.2M for rows of $78.2M and $2.3M —
+and the page now takes the true median ($40.3M; RWA $19.6M to $12.1M).
+The whole-board audit re-run found 0 mismatches in every gas and
+capital class and 0 chain names a plan puts a position on that the
+protocol does not run on. Every step still has 246 distinct wordings;
+every step stays within 128–425 chars.
 Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
 rows with 2 or 3 chains, never audited as a sample before — radar-19
 audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
