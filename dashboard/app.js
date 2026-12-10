@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-24. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-25. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
@@ -241,10 +241,18 @@
     );
   }
 
+  // A median is the middle value, or the mean of the two middle values
+  // when the count is even: before radar-25 both medians here took
+  // sorted[floor(n/2)], so a two-row category showed its largest row as
+  // its median — Prediction Market read $78.2M for rows of $78.2M and
+  // $2.3M, whose median is $40.3M. (The model's own median in lib/model.ts
+  // already averages the middle two; only this display was wrong.)
+  function medianOf(values) { var s = values.slice().sort(function (a, b) { return a - b; }); var n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; }
+
   function summaryStrip() {
     var totalTvl = DATA.rows.reduce(function (s, r) { return s + r.tvl_usd; }, 0);
     var sorted = DATA.rows.map(function (r) { return r.implied_value_usd; }).sort(function (a, b) { return a - b; });
-    var median = sorted[Math.floor(sorted.length / 2)];
+    var median = medianOf(sorted);
     var counts = {};
     DATA.rows.forEach(function (r) { var c = r.category || 'Other'; counts[c] = (counts[c] || 0) + 1; });
     var topCat = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0];
@@ -312,7 +320,7 @@
     });
     var cats = Object.keys(byCat).map(function (c) {
       var list = byCat[c].rows.slice().sort(function (a, b) { return a.implied_value_usd - b.implied_value_usd; });
-      var med = list[Math.floor(list.length / 2)].implied_value_usd;
+      var med = medianOf(list.map(function (r) { return r.implied_value_usd; }));
       var top = byCat[c].rows.slice().sort(function (a, b) { return b.implied_value_usd - a.implied_value_usd; })[0];
       var mult = DATA.category_multiples[c] !== undefined ? DATA.category_multiples[c] : DATA.global_multiple;
       return { name: c, n: list.length, tvl: byCat[c].tvl, implied: byCat[c].implied, median: med, top: top, multiple: mult };
@@ -442,13 +450,10 @@
     );
   }
 
-  // Market cap is a live-tab sort key: the board has no market cap to
-  // sort by, so a live sort would leak into the board as an unmarked
-  // implied sort — before radar-17, sorting the live tab by market cap
-  // ascending and switching back showed Valdora Finance (#246) first
-  // with the caption "sorted by implied value, lowest first" and no
-  // header carrying aria-sort. Switching back to the board restores the
-  // board's default order instead.
+  // Market cap is a live-tab sort key only: switching back to the board
+  // restores the board's default implied sort instead of leaking a live
+  // sort into it (before radar-17 a live market-cap sort left Valdora
+  // Finance first with a caption claiming implied order).
   function toPreTokenTab() {
     state.tab = 'pre-token';
     if (state.sort === 'mcap') { state.sort = 'implied'; state.dir = -1; }
@@ -456,21 +461,10 @@
   }
 
   function sortHeader(key, label, eff, plain) {
-    // The sort state is visible as a v/^ mark, but a screen reader could not
-    // hear it: the sorted column now carries aria-sort, and every sort button
-    // names the column it sorts. dir -1 is descending (highest first),
-    // dir 1 is ascending (A first for names). Rank has its own key: before
-    // radar-12 Rank and Implied value shared the 'implied' key, so both
-    // headers showed the v mark and both carried aria-sort="descending" at
-    // once — two columns claiming to be the sorted one. Rank 1 first is
-    // ascending by rank, so its first click sets dir 1, like name.
-    // eff is the live tab's effective sort (see liveSort): the mark and
-    // aria-sort must show what the list is actually ordered by, not the
-    // board-only key that falls back to market cap.
-    // plain is the live tab's Rank column: it sorts by the same market-cap
-    // key as the Market cap header, so marking it too would put the v on
-    // two headers at once — the radar-12 defect again. It stays a working
-    // sort button, and the Market cap header carries the mark.
+    // The sorted column carries aria-sort and a v/^ mark; Rank has its own
+    // key (before radar-12 it shared the implied key, so two columns
+    // claimed the sort at once). eff is the live tab's effective sort; a
+    // plain Rank column stays a working button without the mark.
     var sort = eff ? eff.key : state.sort;
     var dir = eff ? eff.dir : state.dir;
     var marked = !plain && sort === key;
