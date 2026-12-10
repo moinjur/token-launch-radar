@@ -1,4 +1,4 @@
-// Token Radar dashboard, model radar-25. Reads window.RADAR (written beside
+// Token Radar dashboard, model radar-26. Reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, filters, a per-protocol
 // detail drawer with the model's own inputs and the protocol's farm plan.
 // No network: every byte it shows is in data.js. Farm steps are rendered
