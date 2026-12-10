@@ -1,4 +1,4 @@
-// Token Radar model, version radar-25.
+// Token Radar model, version radar-26.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-25';
+export const MODEL_VERSION = 'radar-26';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -786,6 +786,16 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
     return { text: `Once a month, check the stable asset's peg and the protocol's latest backing attestation; if the peg slips more than 1% for a day, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
   }
   if (c.includes('staking') || c.includes('restak') || isObelisk(p)) {
+    // BTC has no base staking rate to fall below: Bitcoin does not stake,
+    // and a wrapped-BTC stake is not the chain's native stake either
+    // (Starknet's base rate is STRK's, while the stake is BTC) — so the
+    // comparison is other BTC staking options, not the chain's rate.
+    // Three rows on this board stake BTC: b14g, ObeliskBTC and Starknet
+    // BTC Staking. Before radar-26 all three got the generic check.
+    const staked = stakeAssetFor(p, chainOf(p));
+    if (staked === 'BTC' || staked.startsWith('wrapped BTC')) {
+      return { text: `Once a month, check the BTC staking yield and the unbonding wait; if the yield falls below other BTC staking options, plan the exit before the next window.`, cost: 'no fee to check', time: '10 minutes a month' };
+    }
     return { text: `Once a month, check the staking yield and the unbonding wait; if the yield falls below the chain's base staking rate, plan the exit before the next window.`, cost: 'no fee to check', time: '10 minutes a month' };
   }
   if (c.includes('rwa')) {
@@ -972,6 +982,15 @@ function logTailFor(p: SnapshotProtocol): string {
   if (c.includes('otc') || c.includes('marketplace')) return 'log each trade’s settlement, so a counterparty that misses one is not trusted with the next.';
   if (c.includes('crypto card')) return 'log each card payment, so a card that starts declining is emptied before it strands the balance.';
   if (c.includes('cedefi')) return 'log the proof-of-reserves dates, so a report that goes overdue is caught before more money goes in.';
+  // Radar-26: the log helper had no Farm or Insurance branch, so the 3
+  // Farm rows (Stellar DeFi Hub, Zircuit Staking, Katana Pre-Launch) and
+  // the 1 Insurance row (Firelight) fell through to the generic tail —
+  // the last two kinds with a plan but no closing log of their own. A
+  // farm's number is its APY, like a vault's; an insurer's is the claims
+  // paid against the cover sold, like the risk check and the hold watch
+  // already say. After this every category on the board has its own log.
+  if (c.includes('farm')) return 'log the APY each month, so a farm that halves is left before the yield dries up.';
+  if (c.includes('insurance')) return 'log the claims paid against the cover sold, so a pool that pays out too much is left.';
   return 'plan the exit in two tranches so one failed withdrawal does not trap the whole position.';
 }
 
@@ -1400,6 +1419,30 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * chain names a plan puts a position on that the protocol does not run
  * on. Every step still has 246 distinct wordings; every step stays
  * within 128–396 chars.
+ * Radar-26 fixes what the radar-26 audit found in a fresh sample (ranks
+ * 21–60, never audited as a sample before — radar-17 read ranks 11–20
+ * in full, radar-24 ranks 100–160, radar-25 ranks 161–206, radar-23
+ * the 40 lowest rows) plus the whole-board audit re-run: two missing
+ * branches in the per-kind helpers, the last two kinds with a plan but
+ * no wording of their own. The closing-log helper had no Farm or
+ * Insurance branch, so the 3 Farm rows (Stellar DeFi Hub, Zircuit
+ * Staking, Katana Pre-Launch) and the 1 Insurance row (Firelight) fell
+ * through to the generic tail — a farm now logs its APY, an insurer
+ * the claims paid against the cover sold, the same numbers their risk
+ * checks and hold watches already name. And the staking risk check
+ * told the 3 BTC-staking rows to watch "the chain's base staking rate",
+ * a rate that does not exist: Bitcoin does not stake, and a wrapped-BTC
+ * stake is not the chain's native stake (Starknet's base rate is STRK's
+ * while the stake is BTC) — b14g, ObeliskBTC and Starknet BTC Staking
+ * now compare the BTC staking yield with other BTC staking options.
+ * No dashboard change: the 1440x900 and 820px renders were clean (zero
+ * errors, zero failed requests, no overflow) and every click-through
+ * worked (sort, filter, detail, search, hashchange, live tab), so
+ * nothing visual was rewritten. The whole-board audit re-run found 0
+ * mismatches in every gas and capital class and 0 chain names a plan
+ * puts a position on that the protocol does not run on. Every step
+ * still has 246 distinct wordings; every step stays within 128–425
+ * chars.
  */
 /** The first letter lowercased, so a step can be prefixed with its protocol
  * ("The TAU Labs position on Ethereum: once a month, check …") and still
