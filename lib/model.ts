@@ -1,4 +1,4 @@
-// Token Radar model, version radar-24.
+// Token Radar model, version radar-25.
 //
 // One snapshot of the protocol universe in, one ranked board out. The board covers
 // every slug in the snapshot's watchlist (the floor, never a ceiling) and adds the
@@ -15,7 +15,7 @@
 // The formula is UNCHANGED from radar-3: the radar-3 audit found no
 // snapshot-derived flaw in it (see the note after the formula), so radar-4,
 // radar-5, radar-6, radar-7, radar-8, radar-9, radar-10, radar-11 and
-// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 and radar-22 and radar-23 and radar-24 change only the farm plans and the dashboard, not the scoring.
+// radar-12 and radar-13 and radar-14 and radar-15 and radar-16 and radar-17 and radar-18 and radar-19 and radar-20 and radar-21 and radar-22 and radar-23 and radar-24 and radar-25 change only the farm plans and the dashboard, not the scoring.
 //
 //   1. Category multiple. For each category, take the live-token protocols in
 //      THIS snapshot, compute each one's market-cap / TVL ratio, and take the
@@ -122,7 +122,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it and the rules quote it. */
-export const MODEL_VERSION = 'radar-24';
+export const MODEL_VERSION = 'radar-25';
 
 /** How many live-token protocols the Live token view carries, by market cap. */
 export const LIVE_ROWS = 24;
@@ -526,6 +526,52 @@ function bridgeAsset(p: SnapshotProtocol, chain: string): string {
   return 'USDC';
 }
 
+/** The one protocol on this board whose category says Bridge but whose
+ * product is restaking: ObeliskBTC is a Bitcoin asset-management protocol
+ * that restakes BTC for yield — there is no destination chain to bridge
+ * to, so its plan is the staking plan, not the bridge plan. */
+function isObelisk(p: SnapshotProtocol): boolean {
+  return p.name.toLowerCase() === 'obeliskbtc';
+}
+
+/** Pacifica Bridge is a deposit/withdrawal bridge into the Pacifica
+ * exchange on Solana: funds move into Pacifica, not out to another chain. */
+function isPacifica(p: SnapshotProtocol): boolean {
+  return p.name.toLowerCase() === 'pacifica bridge';
+}
+
+/** The destination a single-destination bridge actually goes to. Most
+ * bridges on this board serve many chains and keep the generic wording;
+ * these five serve exactly one, and before radar-25 the second position
+ * invented a second destination chain for each of them. */
+function bridgeDestinationFor(p: SnapshotProtocol): string | null {
+  switch (p.name.toLowerCase()) {
+    case 'txflow bridge': return 'TxFlow L1';
+    case 'morph bridge': return 'Morph';
+    case 'tzbtc': return 'Tezos';
+    case 'citrea bridge': return 'Citrea';
+    case 'circle bitcoin': return 'Ethereum';
+    default: return null;
+  }
+}
+
+/** The asset a CDP vault actually takes as collateral. Before radar-25
+ * every CDP row was told to supply USDC, but none of these seven vaults
+ * accepts USDC as collateral. BIMA is the exception in the other
+ * direction: its collar loans borrow USDC against BTC. */
+function cdpCollateralFor(p: SnapshotProtocol): { asset: string; minted: string; borrow: boolean } | null {
+  switch (p.name.toLowerCase()) {
+    case 'usdd': return { asset: 'TRX', minted: 'USDD', borrow: false };
+    case 'felix cdp': return { asset: 'HYPE', minted: 'feUSD', borrow: false };
+    case 'bucket cdp': return { asset: 'SUI', minted: 'USDB', borrow: false };
+    case 'bima cdp': return { asset: 'BTC', minted: 'USDC', borrow: true };
+    case 'kava mint': return { asset: 'BTC', minted: 'USDX', borrow: false };
+    case 'btcfi cdp': return { asset: 'BTC', minted: 'BtcUSD', borrow: false };
+    case 'swan dao': return { asset: 'wstETH', minted: 'swanUSD', borrow: false };
+    default: return null;
+  }
+}
+
 /** The category's one action, in the words a farmer can follow. */
 function actionFor(p: SnapshotProtocol, capital: number, chain: string): string {
   const c = (p.category ?? '').toLowerCase();
@@ -549,6 +595,19 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   // (Defi Saver Asset Management) was told to "supply USDC to Defi
   // Saver", a step the plan never takes. The CDP is opened through it.
   if (c.includes('cdp manager')) return `Supply $${capital} of USDC as collateral and open a CDP through ${name} on ${chain}, borrowing no more than 40% against it, and keep the position open.`;
+  // A CDP's collateral is the asset the vault accepts, not USDC: before
+  // radar-25 all seven of these rows were told to supply USDC, but none
+  // of their vaults takes USDC as collateral — USDD vaults take TRX,
+  // Felix takes HYPE, Bucket takes SUI, BIMA takes BTC, Kava Mint takes
+  // BTC, BTCFi takes BTC, Swan DAO takes wstETH. BIMA borrows USDC
+  // against BTC; the rest mint their own stablecoin.
+  if (c.includes('cdp')) {
+    const col = cdpCollateralFor(p);
+    if (col) {
+      if (col.borrow) return `Supply $${capital} of ${col.asset} to ${name} on ${chain}, borrow no more than 40% of it in ${col.minted}, and keep the position open.`;
+      return `Supply $${capital} of ${col.asset} to ${name} on ${chain}, mint no more than 40% of it in ${col.minted}, and keep the position open.`;
+    }
+  }
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply $${capital} of USDC to ${name} on ${chain}, borrow no more than 40% against it, and keep the position open.`;
   // "Dex" must match as a word, not a substring: before radar-20 the one
   // Indexes row (Set Protocol) hit this branch because "indexes"
@@ -570,8 +629,18 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   // Bridge), where there is no USDC to bridge. Radar-24 extends the same
   // rule: Echo Bridge runs only on Bitcoin and BSquared and moves BTC
   // assets, and wTAO moves TAO itself — see bridgeAsset.
-  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge $${capital} of ${bridgeAsset(p, chain)} through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
-  if (c.includes('staking') || c.includes('restak') || c.includes('staking pool')) return `Stake $${capital} of ${stakeAssetFor(p, chain)} through ${name} on ${chain} and keep the receipt token.`;
+  // A single-destination bridge goes to one chain, named here: before
+  // radar-25 the second position invented a different destination chain
+  // for each of them. Pacifica Bridge only takes deposits into Pacifica
+  // on Solana. ObeliskBTC is not a bridge at all — it restakes BTC — so
+  // it falls through to the staking plan below.
+  if ((c.includes('bridge') || c.includes('cross chain')) && !isObelisk(p)) {
+    if (isPacifica(p)) return `Deposit $${capital} of USDC through ${name} on ${chain} and use the balance on Pacifica the same day.`;
+    const dest = bridgeDestinationFor(p);
+    if (dest) return `Bridge $${capital} of ${bridgeAsset(p, chain)} through ${name} to ${dest} and use the bridged funds there the same day.`;
+    return `Bridge $${capital} of ${bridgeAsset(p, chain)} through ${name} on ${chain} and use the bridged funds on the destination chain the same day.`;
+  }
+  if (c.includes('staking') || c.includes('restak') || c.includes('staking pool') || isObelisk(p)) return `Stake $${capital} of ${stakeAssetFor(p, chain)} through ${name} on ${chain} and keep the receipt token.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Deposit $${capital} of USDC as margin on ${name} on ${chain} and open one small hedged trade worth under $${capital}.`;
   if (c.includes('prediction')) return `Fund $${capital} of USDC and place one market position on ${name} on ${chain}, then leave it to settle.`;
   // A stablecoin wrapper wraps an existing stablecoin: it does not mint one
@@ -613,8 +682,8 @@ function weeklyActionFor(p: SnapshotProtocol): string {
   if (c.includes('collateral market')) return 'a collateral top-up or a slashing check';
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'a deposit, a borrow or a repayment';
   if (/\bdex/.test(c) || c.includes('leveraged farm')) return 'a swap or a liquidity top-up';
-  if (c.includes('bridge') || c.includes('cross chain')) return 'a bridge transfer';
-  if (c.includes('staking') || c.includes('restak')) return 'a stake, a restake or a claim';
+  if ((c.includes('bridge') || c.includes('cross chain')) && !isObelisk(p)) return 'a bridge transfer';
+  if (c.includes('staking') || c.includes('restak') || isObelisk(p)) return 'a stake, a restake or a claim';
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return 'a trade or a funding-fee claim';
   if (c.includes('prediction')) return 'a market position';
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator')) return 'a vault deposit or a reallocation vote';
@@ -649,10 +718,15 @@ function secondPositionFor(p: SnapshotProtocol, capital: number, chain: string, 
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return `Supply a second asset worth $${half} to ${p.name} ${where}, so the wallet shows two supplied assets instead of one doubled deposit.`;
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) return `Deposit $${half} into a second ${p.name} vault ${where} run by a different curator, so the wallet shows two vaults instead of one doubled deposit.`;
   if (c.includes('yield')) return `Deposit $${half} into a second ${p.name} vault ${where} with a different strategy, so the wallet shows two vaults instead of one doubled deposit.`;
-  if (c.includes('bridge') || c.includes('cross chain')) return `Bridge a second $${half} from ${chain} to a different destination chain through ${p.name}, so the wallet shows two routes instead of one doubled transfer.`;
+  if ((c.includes('bridge') || c.includes('cross chain')) && !isObelisk(p)) {
+    if (isPacifica(p)) return `Deposit a second $${half} of USDC through ${p.name} on ${chain}, so the wallet shows two deposits instead of one doubled deposit.`;
+    const dest = bridgeDestinationFor(p);
+    if (dest) return `Bridge a second $${half} to ${dest} through ${p.name}, so the wallet shows two transfers there instead of one doubled transfer.`;
+    return `Bridge a second $${half} from ${chain} to a different destination chain through ${p.name}, so the wallet shows two routes instead of one doubled transfer.`;
+  }
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return `Open a second, smaller hedged trade worth under $${half} on ${p.name} ${where}, so the wallet shows two trades instead of one doubled position.`;
   if (c.includes('prediction')) return `Place a second $${half} position on a different market on ${p.name} ${where}, so the wallet shows two markets instead of one doubled position.`;
-  if (c.includes('staking') || c.includes('restak')) {
+  if (c.includes('staking') || c.includes('restak') || isObelisk(p)) {
     // A second stake stays on the first chain: the receipt token is that
     // chain's asset, and a second chain's asset is not this protocol's stake.
     return `Stake a second $${half} of ${stakeAssetFor(p, chain)} through ${p.name} on ${chain} as a separate stake, so the wallet shows two stakes instead of one doubled deposit.`;
@@ -702,7 +776,7 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) {
     return { text: `Once a week, check the funding rate; if funding stays above 0.05% per 8 hours for a week, close the trade and wait for funding to settle.`, cost: 'no fee to check', time: '5 minutes a week' };
   }
-  if (c.includes('bridge') || c.includes('cross chain')) {
+  if ((c.includes('bridge') || c.includes('cross chain')) && !isObelisk(p)) {
     return { text: `Before each transfer, check the bridge's TVL and that the destination chain is finalising normally; never bridge more than you can afford to have delayed 48 hours.`, cost: 'no fee to check', time: '5 minutes a transfer' };
   }
   if (c.includes('yield') || c.includes('yield aggregator')) {
@@ -711,7 +785,7 @@ function riskStepFor(p: SnapshotProtocol, gas: { unwind: number }): FarmStep {
   if (c.includes('stable')) {
     return { text: `Once a month, check the stable asset's peg and the protocol's latest backing attestation; if the peg slips more than 1% for a day, unwind half the position.`, cost: `no fee to check, about $${gas.unwind} of gas to unwind`, time: '10 minutes a month' };
   }
-  if (c.includes('staking') || c.includes('restak')) {
+  if (c.includes('staking') || c.includes('restak') || isObelisk(p)) {
     return { text: `Once a month, check the staking yield and the unbonding wait; if the yield falls below the chain's base staking rate, plan the exit before the next window.`, cost: 'no fee to check', time: '10 minutes a month' };
   }
   if (c.includes('rwa')) {
@@ -781,10 +855,10 @@ function exitStepFor(p: SnapshotProtocol): FarmStep {
   if (c.includes('risk curator') || c.includes('curator') || c.includes('allocator') || c.includes('onchain capital')) {
     return { text: `Before you withdraw, request the withdrawal through the vault's own queue and expect a delay; never pay a third party to speed it up, and claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
   }
-  if (c.includes('bridge') || c.includes('cross chain')) {
+  if ((c.includes('bridge') || c.includes('cross chain')) && !isObelisk(p)) {
     return { text: `Before you bridge back, check the receipt on the destination chain and keep the transaction hash; claim any rewards only from the link the protocol itself publishes, and never pay to claim.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes' };
   }
-  if (c.includes('staking') || c.includes('restak') || c.includes('staking pool')) {
+  if (c.includes('staking') || c.includes('restak') || c.includes('staking pool') || isObelisk(p)) {
     return { text: `Before you withdraw, check the unbonding wait first and start it early, because the receipt token only becomes withdrawable after it ends; claim any rewards only from the link the protocol itself publishes.`, cost: 'no fee to check, and never pay to claim', time: '10 minutes to start the unbonding' };
   }
   if (c.includes('yield') || c.includes('yield aggregator')) {
@@ -880,7 +954,7 @@ function logTailFor(p: SnapshotProtocol): string {
   const c = (p.category ?? '').toLowerCase();
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return 'log the funding rate each week, so a trade that stops paying is closed before it costs more.';
   if (c.includes('rwa')) return 'log the redemption-window dates, so the exit is planned inside a window, not after it closes.';
-  if (c.includes('staking') || c.includes('restak')) return 'log the unbonding dates, so the exit starts before the window you need.';
+  if (c.includes('staking') || c.includes('restak') || isObelisk(p)) return 'log the unbonding dates, so the exit starts before the window you need.';
   if (c.includes('bridge') || c.includes('cross chain')) return 'log the receipt hash of each transfer, so a delayed bridge has its proof ready.';
   if (c.includes('uncollateralized')) return 'log the default rate each month, so a pool whose borrowers stop repaying is left before the losses grow.';
   if (c.includes('collateral market')) return 'log any slashing events, so collateral backing a slashed operator is left before more is lost.';
@@ -913,8 +987,8 @@ function holdTailFor(p: SnapshotProtocol): string {
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral')) return 'While you hold, check the borrow rate and your health factor each month so the position never drifts toward liquidation.';
   if (/\bdex/.test(c) || c.includes('leveraged farm') || c.includes('liquidity manager')) return 'While you hold, check the pool’s fee APR each month so a pool that stops paying is left early.';
   if (c.includes('yield')) return 'While you hold, compare the vault’s APY each month so a vault that halves is left before the yield dries up.';
-  if (c.includes('bridge') || c.includes('cross chain')) return 'While you hold, check the bridge still finalises normally before each transfer.';
-  if (c.includes('staking') || c.includes('restak')) return 'While you hold, note the unbonding wait so the exit can start before the window you need.';
+  if ((c.includes('bridge') || c.includes('cross chain')) && !isObelisk(p)) return 'While you hold, check the bridge still finalises normally before each transfer.';
+  if (c.includes('staking') || c.includes('restak') || isObelisk(p)) return 'While you hold, note the unbonding wait so the exit can start before the window you need.';
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis trading')) return 'While you hold, check the funding rate each week so a trade that stops paying is closed before it costs more.';
   if (c.includes('prediction')) return 'While you hold, note each market’s settlement date so no money goes into a market about to resolve.';
   if (c.includes('stable')) return 'While you hold, check the peg each month so a slip is caught while the exit is still cheap.';
@@ -1247,6 +1321,31 @@ function smallLogTailFor(p: SnapshotProtocol): string {
  * in every gas and capital class and 0 chain names a plan puts a
  * position on that the protocol does not run on. Every step still has
  * 246 distinct wordings; every step stays within 128–425 chars.
+ * Radar-25 fixes what the radar-25 audit found in a fresh sample (ranks
+ * 161–206, never audited as a sample before — radar-24 audited ranks
+ * 100–160, radar-23 the 40 lowest rows, radar-22 the 44 rows with 2 or 3
+ * chains, radar-21 the 49 rows with 4 or more chains, radar-19 the 153
+ * single-chain rows) plus the whole-board audit re-run: two defect
+ * classes. Seven CDP rows were told to supply USDC as collateral, but
+ * none of their vaults takes USDC — USDD vaults take TRX, Felix CDP
+ * takes HYPE, Bucket CDP takes SUI, BIMA CDP takes BTC, Kava Mint takes
+ * BTC, BTCFi CDP takes BTC, Swan DAO takes wstETH — so each first action
+ * now supplies its vault's asset and mints (or, for BIMA's collar loans,
+ * borrows USDC against) its own stablecoin. Seven bridge rows invented a
+ * second destination chain: five single-destination bridges (TxFlow,
+ * Morph, tzBTC, Citrea, Circle Bitcoin) now name the one chain they go
+ * to, Pacifica Bridge now deposits into Pacifica on Solana instead of
+ * bridging out, and ObeliskBTC is not a bridge at all — it restakes BTC —
+ * so it now gets the staking plan (stake, second stake, weekly stake,
+ * unbonding hold, yield risk, unbonding exit, unbonding log). The
+ * dashboard fix is small: both medians on the page took
+ * sorted[floor(n/2)], so a two-row category showed its largest row as its
+ * median — Prediction Market read $78.2M for rows of $78.2M and $2.3M —
+ * and the page now takes the true median ($40.3M; RWA $19.6M to $12.1M).
+ * The whole-board audit re-run found 0 mismatches in every gas and
+ * capital class and 0 chain names a plan puts a position on that the
+ * protocol does not run on. Every step still has 246 distinct wordings;
+ * every step stays within 128–425 chars.
  * Radar-22 fixes what the radar-22 audit found in a fresh sample (the 44
  * rows with 2 or 3 chains, never audited as a sample before — radar-19
  * audited the 153 single-chain rows, radar-21 the 49 rows with 4 or more
