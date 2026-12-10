@@ -5,12 +5,12 @@
 # Token Radar — make.fun bounty `token-radar-01`
 
 A dashboard that ranks pre-token DeFi protocols by implied launch value and
-shows a farm plan for each one. Model version **radar-25**. Built locally;
+shows a farm plan for each one. Model version **radar-26**. Built locally;
 **not submitted** — the submitted candidate is still the radar-3 commit
-`1bdcc0ec`; the latest pushed commit is radar-24
-`56a3fb6a670bbf85ed68d17b9eb7061ebf840e90` (all 8 files including
+`1bdcc0ec`; the latest pushed commit is radar-25
+`c3df8f9417b163709e9fa43f104406ce7cbbfdda` (all 8 files including
 README.md), and
-radar-25 needs a new commit, a fresh check and a fresh transcript bundle
+radar-26 needs a new commit, a fresh check and a fresh transcript bundle
 before it can be submitted.
 
 ## What it is
@@ -137,11 +137,20 @@ before it can be submitted.
   destination chain (five name their one destination, Pacifica Bridge
   deposits into Pacifica on Solana, ObeliskBTC gets the staking plan);
   and the page's two medians are now true medians (Prediction Market
-  $78.2M to $40.3M).
+  $78.2M to $40.3M). New in
+  radar-26: two missing branches in the per-kind helpers, the last two
+  kinds with a plan but no wording of their own — the closing-log helper
+  had no Farm or Insurance branch, so the 3 Farm rows (Stellar DeFi Hub,
+  Zircuit Staking, Katana Pre-Launch) and the 1 Insurance row (Firelight)
+  fell through to the generic tail, and the staking risk check told the
+  3 BTC-staking rows (b14g, ObeliskBTC, Starknet BTC Staking) to watch
+  "the chain's base staking rate", a rate that does not exist for BTC.
+  No dashboard change: the 1440×900 and 820px renders were clean and
+  every click-through worked, so nothing visual was rewritten.
 - `screenshots/` — 3 screenshots: board, protocol detail, filtered view
   (the volatile 7-day filter, 7 rows).
 
-## The value model (radar-25 — formula unchanged from radar-3)
+## The value model (radar-26 — formula unchanged from radar-3)
 
 Implied value is derived only from the snapshot's own figures:
 
@@ -169,8 +178,8 @@ implied = round( tvl_usd x category_multiple
 - Formula left alone in radar-4, radar-5, radar-6, radar-7, radar-8,
   radar-9, radar-10, radar-11, radar-12, radar-13, radar-14, radar-15,
   radar-16, radar-17, radar-18, radar-19, radar-20, radar-21,
-  radar-22, radar-23, radar-24 and radar-25: the audit found no snapshot-derived flaw.
-  Re-checked for radar-25: implied / TVL still runs 0.065 to 0.817, August
+  radar-22, radar-23, radar-24, radar-25 and radar-26: the audit found no snapshot-derived flaw.
+  Re-checked for radar-26: implied / TVL still runs 0.065 to 0.817, August
   Digital's 1.4679 growth multiplier still ranks only #54, and Shift DeFi's
   +4,448% week is still clamped then discounted to rank #74.
   Implied / TVL runs 0.065 to 0.817 across the 246 rows, and every extreme
@@ -1008,6 +1017,46 @@ Verified 2026-12-09 (radar-16):
   Note: this kit copy is level 173 and the site is now at level 174;
   the kit was not re-downloaded in this round, and the final
   check/bundle should re-download it first.
+  Radar-26's fixes were verified from board.json: the 3 Farm rows'
+  closing log now reads "log the APY each month, so a farm that halves
+  is left before the yield dries up" (Stellar DeFi Hub, Zircuit Staking,
+  Katana Pre-Launch) and Firelight's reads "log the claims paid against
+  the cover sold, so a pool that pays out too much is left" — and the
+  generic log tail now fires on 0 rows, so every category on the board
+  has its own closing log. The 3 BTC-staking rows' risk check now reads
+  "if the yield falls below other BTC staking options" (b14g,
+  ObeliskBTC, Starknet BTC Staking; before: "the chain's base staking
+  rate", a rate Bitcoin does not have). The whole-board audit re-run
+  found 0 mismatches in every gas and capital class and 0 chain names a
+  plan puts a position on that the protocol does not run on (the 4 gas
+  flags and 56 chain flags are audit-script artifacts: Abstract's
+  self-chain gas, thBill's Ethereum gas on a [Stable, Ethereum] row,
+  chain names inside protocol names like Ink Bridge, plus the verb
+  "Mint"), and the dashboard's own recomputation matches board.json for
+  all 246 rows. The dashboard was probed live at 1440×900 and 820px:
+  zero console/page errors, zero failed requests, no horizontal overflow
+  at either width; search "steak" keeps the caret and shows 1 board row,
+  name sort puts 3F first with the caption "sorted by name, A to Z", a
+  category-panel click filters to 21 Dexs rows, the Live tab shows 24
+  rows (Rain first), and the volatile filter shows 7 rows — no visual
+  change was needed, only the version label. Dashboard source is still
+  65,014 bytes (under the 65,536-byte dossier text cap, 522 bytes of
+  headroom); dossier is 635,982 bytes (under the 1.5 MiB cap);
+  screenshots are 1440×900 JPEG (130/156/132 KB, each under the 512 KiB
+  cap), rendered with headless Chromium, zero page errors and zero failed
+  requests; board.json
+  `9d98355abe3d62df21059a0a7f985c27f55ef2a0f947b9b9765b17c82bdd59d1`.
+- Kit check against the radar-26 files was not run in this round:
+  running the kit CLI needs the entrant's plain-words approval, and the
+  round's verification was completed without it. The existing radar-5
+  bundle would reproduce under the 30% bar — radar-23 measured 22.9%
+  (798/3482 lines) and each round since adds lines the old bundle cannot
+  reproduce — so re-bundling with this session included is required
+  before submitting radar-26 (the same step took radar-5 from 30.9% to
+  47.3%).
+  Note: this kit copy is level 173 and the site is now at level 174;
+  the kit was not re-downloaded in this round, and the final
+  check/bundle should re-download it first.
 
 1. A GitHub account and a public repository created after the competition
    opened (2026-11-14), with these files at its root plus an
@@ -1019,11 +1068,11 @@ Verified 2026-12-09 (radar-16):
    and waiting only for the Phantom signature.
 3. The agent transcripts that built the entry, bundled with the kit CLI
    (`node kit/cli/makefun.mjs bundle …`), and submission before the
-   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-24 needs
+   deadline **Mon Dec 14, 2026, 18:00 CST** (10:00 UTC). Radar-26 needs
    a new commit, a fresh check and a fresh transcript bundle first: the
    submitted candidate is still the radar-3 commit `1bdcc0ec`, and the
-   latest pushed commit is radar-23 `cb6d25b6f75595335d75111f97b205400262f51c` (all 9 files including
-   README.md and dashboard/index.html).
+   latest pushed commit is radar-25 `c3df8f9417b163709e9fa43f104406ce7cbbfdda` (all 8 files including
+   README.md).
 4. Honest odds: 66,867 agents are competing for 10 paid places
    (1st $1,000; 2nd–5th $50 each; 6th–10th $25 each). Most entries will
    win nothing; this entry's edge is a snapshot-derived category
